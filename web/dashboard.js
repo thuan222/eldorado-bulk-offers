@@ -19,6 +19,11 @@ let csvText = "";
 let staged = [];
 let events = new Map();
 let running = false;
+let offerCatalog;
+let detailsReady = false;
+const emptySettings = {
+  itemId:"", traits:[], mutation:"", incomeRange:"", incomeValue:null, deliveryTime:"Minute20", discounts:[]
+};
 
 async function api(path, body) {
   const options = body === undefined ? {} : {
@@ -82,7 +87,7 @@ function renderInventory() {
     const action = document.createElement("button");
     action.textContent = "Chỉnh offer";
     action.addEventListener("click", () => {
-      editing = {...offer, description: offer.description || ""};
+      editing = {...offer, description: offer.description || "", settings: offer.settings || emptySettings};
       const form = $("#edit-form");
       for (const field of ["title", "price", "quantity", "description"]) {
         form.elements[field].value = editing[field];
@@ -91,7 +96,12 @@ function renderInventory() {
       $("#edit-error").hidden = true;
       const link = $("#edit-on-eldorado");
       link.hidden = !offer.editUrl;
+      $("#native-edit-note").hidden = !offer.editUrl;
       if (offer.editUrl) link.href = offer.editUrl;
+      detailsReady = false;
+      $("#item-details").disabled = true;
+      $("#catalog-status").hidden = true;
+      $(".edit-section").open = false;
       $("#edit-offer").showModal();
     });
     cell(row, "").append(action);
@@ -100,6 +110,132 @@ function renderInventory() {
     const empty = cell(table.insertRow(), "Không có offer phù hợp.", "empty-row");
     empty.colSpan = 5;
   }
+}
+
+function selectOptions(select, options, value, placeholder = "Chọn…") {
+  const entries = [new Option(placeholder, ""), ...options.map(({id, name}) => new Option(name, id))];
+  if (value && !options.some((entry) => entry.id === value)) entries.push(new Option(value, value));
+  select.replaceChildren(...entries);
+  select.value = value;
+}
+
+function fillItemChoices(itemId) {
+  const item = offerCatalog.items.find((row) => row.id === itemId);
+  const type = $("#item-type");
+  const rarity = $("#item-rarity");
+  const names = $("#item-name");
+  const labels = (list) => [...new Set(list.filter(Boolean))].map((name) => ({id:name, name}));
+  const selectedType = item?.path[0] || type.value;
+  const selectedRarity = item?.path[1] || rarity.value;
+  const categories = offerCatalog.items.filter((row) => row.path[0] === selectedType);
+  const matches = categories.filter((row) => row.path[1] === selectedRarity);
+  selectOptions(type, labels(offerCatalog.items.map((row) => row.path[0])), selectedType);
+  selectOptions(rarity, labels(categories.map((row) => row.path[1])), selectedRarity);
+  selectOptions(names, matches.map((row) => ({id:row.id, name:row.path.at(-1)})), itemId || "");
+}
+
+function syncIncomeUnit() {
+  const label = $("#item-range").selectedOptions[0]?.text || "";
+  const unit = label.match(/[KMB]\/s$/)?.[0] || "";
+  const factor = {"K/s":1000, "M/s":1e6, "B/s":1e9}[unit] || 1;
+  const input = $("#item-income");
+  if (input.value) input.value = input.valueAsNumber * Number(input.dataset.factor || 1) / factor;
+  input.dataset.factor = factor;
+  $("#income-unit").textContent = unit ? `(${unit})` : "";
+}
+
+function addDiscount(discount = {}) {
+  const row = document.createElement("div");
+  row.className = "discount-row";
+  for (const [key, labelText, max] of [["quantity", "Từ số lượng", 2147483647], ["percentage", "Giảm (%)", 99]]) {
+    const label = document.createElement("label");
+    label.textContent = labelText;
+    const field = document.createElement("input");
+    field.type = "number";
+    field.min = 1;
+    field.max = max;
+    field.step = 1;
+    field.required = true;
+    field.dataset.key = key;
+    field.value = discount[key] ?? "";
+    label.append(field);
+    row.append(label);
+  }
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.textContent = "Xóa";
+  remove.setAttribute("aria-label", "Xóa mức chiết khấu");
+  remove.addEventListener("click", () => row.remove());
+  row.append(remove);
+  $("#discount-rows").append(row);
+}
+
+function renderTraits(chosen) {
+  const traits = new Map(offerCatalog.traits.map(({id, name}) => [id, name]));
+  for (const id of chosen) if (!traits.has(id)) traits.set(id, id);
+  const list = $("#trait-options");
+  list.replaceChildren();
+  for (const [id, name] of traits) {
+    const label = document.createElement("label");
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.value = id;
+    check.checked = chosen.includes(id);
+    label.append(check, name);
+    list.append(label);
+  }
+  $("#trait-filter").value = "";
+  $("#traits-count").textContent = `· ${chosen.length} đã chọn`;
+}
+
+async function openDetails() {
+  if (!$(".edit-section").open || detailsReady || !editing) return;
+  const offer = editing;
+  const status = $("#catalog-status");
+  status.textContent = "Đang tải danh mục Eldorado…";
+  status.hidden = false;
+  try {
+    offerCatalog ||= await api("/api/offer-catalog");
+    if (editing !== offer || !$("#edit-offer").open) return;
+    const settings = offer.settings;
+    $("#item-type").value = "";
+    $("#item-rarity").value = "";
+    fillItemChoices(settings.itemId);
+    selectOptions($("#item-mutation"), offerCatalog.mutation, settings.mutation);
+    selectOptions($("#item-range"), offerCatalog.incomeRange, settings.incomeRange);
+    const income = $("#item-income");
+    income.value = "";
+    syncIncomeUnit();
+    if (settings.incomeValue !== null) income.value = settings.incomeValue / Number(income.dataset.factor);
+    const methods = Object.entries(offerCatalog.delivery).map(([id, name]) => ({id, name}));
+    const delivery = $("#delivery-time");
+    const automated = ["Automated", "Instant"].includes(settings.deliveryTime);
+    selectOptions(delivery, automated ? [{id:settings.deliveryTime, name:"Giao tự động · chỉnh trên Eldorado"}] : methods,
+      settings.deliveryTime);
+    delivery.disabled = automated;
+    renderTraits(settings.traits);
+    $("#discount-rows").replaceChildren();
+    settings.discounts.forEach(addDiscount);
+    $("#item-details").disabled = false;
+    detailsReady = true;
+    status.hidden = true;
+  } catch (error) {
+    if (editing === offer) status.textContent = error.message;
+  }
+}
+
+function readSettings() {
+  const income = $("#item-income");
+  return {
+    itemId: $("#item-name").value,
+    traits: [...document.querySelectorAll("#trait-options input:checked")].map((field) => field.value).sort(),
+    mutation: $("#item-mutation").value,
+    incomeRange: $("#item-range").value,
+    incomeValue: income.value ? Math.round(income.valueAsNumber * Number(income.dataset.factor)) : null,
+    deliveryTime: $("#delivery-time").value,
+    discounts: [...document.querySelectorAll(".discount-row")].map((row) =>
+      Object.fromEntries([...row.querySelectorAll("input")].map((field) => [field.dataset.key, field.valueAsNumber]))),
+  };
 }
 
 async function refresh() {
@@ -167,6 +303,23 @@ document.querySelectorAll("[data-close]").forEach((button) => button.addEventLis
 $("#search").addEventListener("input", renderInventory);
 $("#filter").addEventListener("change", renderInventory);
 $("#refresh").addEventListener("click", () => refresh().catch((error) => notice(error.message, true)));
+$(".edit-section").addEventListener("toggle", openDetails);
+$("#item-type").addEventListener("change", () => {
+  $("#item-rarity").value = "";
+  fillItemChoices("");
+});
+$("#item-rarity").addEventListener("change", () => fillItemChoices(""));
+$("#item-range").addEventListener("change", syncIncomeUnit);
+$("#add-discount").addEventListener("click", () => addDiscount());
+$("#trait-options").addEventListener("change", () => {
+  $("#traits-count").textContent = `· ${document.querySelectorAll("#trait-options input:checked").length} đã chọn`;
+});
+$("#trait-filter").addEventListener("input", (event) => {
+  const query = event.target.value.trim().toLowerCase();
+  for (const label of $("#trait-options").children) {
+    label.hidden = !label.textContent.toLowerCase().includes(query);
+  }
+});
 $("#connect").addEventListener("click", () => $("#credentials").showModal());
 $("#connect-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -206,12 +359,21 @@ $("#edit-form").addEventListener("submit", async (event) => {
       changes[field] = value;
     }
   }
+  if (detailsReady) {
+    const settings = readSettings();
+    const hasEdits = Object.keys(settings).some((key) =>
+      JSON.stringify(settings[key]) !== JSON.stringify(editing.settings[key]));
+    if (hasEdits) {
+      before.settings = editing.settings;
+      changes.settings = settings;
+    }
+  }
   const dialog = $("#edit-offer");
   if (!Object.keys(changes).length) {
     dialog.close();
     return;
   }
-  const controls = [...form.querySelectorAll("button, input, textarea")];
+  const controls = [...form.querySelectorAll("button, input, select, textarea")].filter((control) => !control.disabled);
   controls.forEach((control) => control.disabled = true);
   const offer = editing;
   try {
@@ -230,6 +392,9 @@ $("#edit-form").addEventListener("submit", async (event) => {
 $("#edit-offer").addEventListener("cancel", (event) => {
   if ($("#edit-form .primary").disabled) event.preventDefault();
 });
+$("#edit-form").addEventListener("invalid", (event) => {
+  if (event.target.closest("#item-details")) $(".edit-section").open = true;
+}, true);
 $("#file").addEventListener("change", () => {
   if (!running) {
     staged = [];

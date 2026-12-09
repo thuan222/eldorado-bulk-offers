@@ -7,7 +7,6 @@ from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
-import math
 from pathlib import Path
 from threading import Lock, Thread
 import time
@@ -17,6 +16,8 @@ from uuid import UUID
 import webbrowser
 
 from eldorado_batch import OFFERS, TOKEN, parse_batch, publish, send
+from sab_details import (AUTOMATED, catalog_view, merge_attributes, serialize_attributes,
+                         settings_for, validate_settings)
 
 
 ROOT = Path(__file__).resolve().parent
@@ -25,8 +26,9 @@ ASSETS = {
     "/dashboard.css": ("dashboard.css", "text/css"),
     "/dashboard.js": ("dashboard.js", "text/javascript"),
 }
-EDIT_FIELDS = ("title", "description", "price", "quantity")
+EDIT_FIELDS = ("title", "description", "price", "quantity", "settings")
 EDIT_URL = "https://www.eldorado.gg/dashboard/offers/CustomItem/edit/"
+CATALOG = "/api/library/259/CustomItem"
 
 
 def offer_summary(offer):
@@ -38,6 +40,7 @@ def offer_summary(offer):
         "item": next((value["value"] for value in offer.get("tradeEnvironmentValues") or []
                       if value["name"] == "Brainrot"), ""),
         "editUrl": EDIT_URL + str(UUID(offer["id"])),
+        "settings": settings_for(offer),
     }
 
 
@@ -71,40 +74,32 @@ def validate_edit(changes, before):
             raise ValueError("Giá USD phải lớn hơn 0 và có tối đa hai chữ số thập phân.") from None
 
 
-def content_payload(offer, changes):
+def content_payload(offer, changes, settings=None):
+    settings = settings or {}
     try:
         details = {
             "offerTitle": changes.get("title", offer.get("offerTitle") or ""),
             "description": changes.get("description", offer.get("description") or ""),
             "mainOfferImage": offer["mainOfferImage"], "offerImages": offer["offerImages"],
-            "guaranteedDeliveryTime": offer["guaranteedDeliveryTime"],
+            "guaranteedDeliveryTime": settings.get("deliveryTime", offer["guaranteedDeliveryTime"]),
             "pricing": {
                 "quantity": changes.get("quantity", offer["quantity"]),
                 "minQuantity": offer["minQuantity"] or 1,
-                "volumeDiscounts": offer["volumeDiscounts"],
+                "volumeDiscounts": settings.get("discounts", offer["volumeDiscounts"]),
                 "pricePerUnit": ({"amount": changes["price"], "currency": "USD"}
                                  if "price" in changes else offer["pricePerUnit"]),
             },
         }
         environments = offer["tradeEnvironmentValues"]
-        attributes = []
         if offer.get("offerAttributeIdValues") or offer.get("tradeEnvironmentAttributes"):
             raise ValueError("Có thuộc tính cũ hoặc thuộc tính riêng của danh mục.")
-        for value in offer["attributes"] or []:
-            attribute = {"id": value["id"], "type": value["type"]}
-            if value["type"] == "Select":
-                attribute["values"] = [option["id"] for option in value["values"]]
-            elif value["type"] == "Numeric" and type(value.get("value")) in (int, float) and math.isfinite(value["value"]):
-                attribute["value"] = value["value"]
-            else:
-                raise ValueError("Có loại thuộc tính chưa hỗ trợ.")
-            attributes.append(attribute)
+        attributes = merge_attributes(serialize_attributes(offer), settings)
         result = {"details": details, "augmentedGame": {
             "gameId": offer["gameId"], "category": offer["category"],
-            "tradeEnvironmentId": environments[-1]["id"] if environments else None,
+            "tradeEnvironmentId": settings.get("itemId", environments[-1]["id"] if environments else None),
             "offerAttributes": attributes,
         }}
-        if details["guaranteedDeliveryTime"] in {"Automated", "Instant"}:
+        if details["guaranteedDeliveryTime"] in AUTOMATED:
             links = offer.get("robloxAccountLinkIds")
             if not links and offer.get("robloxAccountLinkId"):
                 links = [offer["robloxAccountLinkId"]]
@@ -123,6 +118,9 @@ class Dashboard:
         self.deadline = 0
         self.lock = Lock()
         self.edit_lock = Lock()
+        self.catalog_lock = Lock()
+        self.catalog_cache = None
+        self.catalog_deadline = 0
         self.job = {"running": False, "events": [], "error": ""}
 
     def connect(self, client_id, secret):
@@ -161,6 +159,15 @@ class Dashboard:
         offers = {row["id"]: offer_summary(row) for row in self.inventory_rows(self.token())}
         return list(offers.values())
 
+    def catalog(self):
+        with self.catalog_lock:
+            if time.monotonic() >= self.catalog_deadline:
+                _, library = send(CATALOG, None, method="GET")
+                _, attributes = send(CATALOG + "/attributes/offers?locale=EN", None, method="GET")
+                self.catalog_cache = catalog_view(library, attributes)
+                self.catalog_deadline = time.monotonic() + 300
+            return self.catalog_cache
+
     def find_offer(self, offer_id, token):
         try:
             _, result = send(f"{OFFERS}/{offer_id}", None, token, method="GET")
@@ -188,8 +195,9 @@ class Dashboard:
             if "quantity" in changes and 0 < changes["quantity"] < minimum:
                 raise ValueError(f"Số lượng phải là 0 hoặc ít nhất {minimum}.")
             path = f"{OFFERS}/{offer_id}"
-            if {"title", "description"} & changes.keys():
-                _, updated = send(path, content_payload(offer, changes), token, method="PUT")
+            if {"title", "description", "settings"} & changes.keys():
+                settings = validate_settings(changes["settings"], summary["settings"], self.catalog()) if "settings" in changes else {}
+                _, updated = send(path, content_payload(offer, changes, settings), token, method="PUT")
                 return offer_summary(updated.get("offer", updated))
             if "price" in changes:
                 amount = {"amount": changes["price"], "currency": "USD"}
@@ -284,6 +292,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, (ROOT / "web" / filename).read_bytes(), content_type)
             elif path == "/api/inventory":
                 self.json_response(200, self.server.dashboard.inventory())
+            elif path == "/api/offer-catalog":
+                self.json_response(200, self.server.dashboard.catalog())
             elif path == "/api/status":
                 dashboard = self.server.dashboard
                 with dashboard.lock:

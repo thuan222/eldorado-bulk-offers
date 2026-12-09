@@ -44,3 +44,5 @@ The dashboard listens on http://127.0.0.1:8765. It shows sample data until you c
 - **Đăng hàng loạt** previews a prepared `sku,payload_json` CSV and submits it only after confirmation. The dashboard displays per-row results and records them in a local journal.
 
 The CSV described under Input still needs the appropriate Seller API JSON for mutation and income values before creating new offers.
+
+In **Chỉnh offer**, expand **Chi tiết vật phẩm và giao hàng** to edit the Steal a Brainrot item, rarity, traits, mutation, income range and exact income, in-game delivery time, and quantity discounts. The dashboard loads the current options from Eldorado's game catalog. Use **Mở trên Eldorado** to replace photos or switch delivery method.

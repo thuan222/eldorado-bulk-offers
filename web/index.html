@@ -70,6 +70,31 @@
     <form id="edit-form">
       <h2 id="edit-heading">Chỉnh offer</h2>
       <p id="edit-context"></p>
+      <details class="edit-section">
+        <summary>Chi tiết vật phẩm và giao hàng</summary>
+        <p id="catalog-status" role="status" hidden></p>
+        <fieldset id="item-details" disabled>
+          <div class="item-grid">
+            <label>Loại vật phẩm<select id="item-type"></select></label>
+            <label>Độ hiếm / nhóm<select id="item-rarity"></select></label>
+            <label>Tên vật phẩm<select id="item-name"></select></label>
+            <label>Mutation<select id="item-mutation"></select></label>
+            <label>Khoảng M/s<select id="item-range"></select></label>
+            <label>Giá trị chính xác <span id="income-unit"></span><input id="item-income" type="number" min="0" step="any"></label>
+            <label>Thời gian giao bảo đảm<select id="delivery-time"></select></label>
+          </div>
+          <details class="traits">
+            <summary>Traits <span id="traits-count" class="muted"></span></summary>
+            <input id="trait-filter" type="search" placeholder="Tìm trait…" aria-label="Tìm trait">
+            <div id="trait-options" class="trait-list"></div>
+          </details>
+          <section class="discounts" aria-labelledby="discount-title">
+            <div class="section-head"><h3 id="discount-title">Chiết khấu theo số lượng</h3><button type="button" id="add-discount">Thêm mức</button></div>
+            <div id="discount-rows"></div>
+          </section>
+        </fieldset>
+      </details>
+      <p id="native-edit-note" hidden>Để đổi ảnh hoặc chuyển cách giao hàng, mở offer trên Eldorado.</p>
       <label>Tiêu đề<input name="title" maxlength="160"></label>
       <div class="edit-grid">
         <label>Giá USD / món<input name="price" type="number" min="0.01" max="999999999999" step="0.01" required></label>

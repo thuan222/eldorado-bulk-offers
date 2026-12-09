@@ -60,13 +60,27 @@ input[type=file] { max-width: 100%; }
 dialog { width: min(440px, calc(100% - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: inherit; }
 dialog::backdrop { background: #08090bbd; }
 dialog label { margin: 15px 0; }
-#edit-offer { width: min(600px, calc(100% - 32px)); }
+#edit-offer { width: min(680px, calc(100% - 32px)); max-height: calc(100dvh - 32px); }
 .edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .edit-grid label { margin: 0; }
 .edit-grid input { min-width: 0; }
 textarea { resize: vertical; min-height: 106px; }
 #edit-error { color: #ffb3ac; }
 #edit-on-eldorado { margin-right: auto; color: var(--gold); font-size: 14px; }
+.edit-section, .traits, .discounts { margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+summary { cursor: pointer; font-weight: 600; }
+#item-details { min-width: 0; padding: 0; border: 0; margin: 0; }
+.item-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.item-grid label, .trait-list label { margin: 0; }
+.item-grid select, .item-grid input { width: 100%; min-width: 0; }
+.trait-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 165px; overflow: auto; margin-top: 10px; }
+.trait-list label { display: flex; align-items: center; font-weight: 400; }
+#trait-filter { width: 100%; margin-top: 10px; }
+.discounts .section-head { padding: 0; }
+.discounts h3 { margin: 0; font-size: 1rem; }
+.discount-row { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 8px; margin-top: 10px; }
+.discount-row label { margin: 0; }
+.discount-row input { width: 100%; min-width: 0; }
 .actions { justify-content: flex-end; margin-top: 20px; }
 .notice { position: fixed; z-index: 3; bottom: 20px; right: 20px; max-width: min(430px, calc(100vw - 40px)); background: #282e39; border: 1px solid #555e70; padding: 12px 16px; border-radius: 9px; color: #f3f1ec; }
 .notice.error { background: #432629; border-color: #8e4c51; }
@@ -81,4 +95,5 @@ textarea { resize: vertical; min-height: 106px; }
   .metrics { gap: 6px; }
   .metrics article { padding: 10px; }
   .metrics strong { font-size: 1.4rem; }
+  .actions { flex-wrap: wrap; }
 }
