@@ -85,7 +85,9 @@ function previewCsv(csv) {
         throw new Error();
       }
       seen.add(sku);
-      offers.push({sku, title:details.offerTitle, quantity, price:pricePerUnit.amount});
+      const photoReady = ["smallImage", "largeImage", "originalSizeImage"].some((key) =>
+        typeof details.mainOfferImage?.[key] === "string" && details.mainOfferImage[key].trim());
+      offers.push({sku, title:details.offerTitle, quantity, price:pricePerUnit.amount, photoReady});
     } catch {
       throw new Error(`Dòng ${index + 2} có SKU trùng hoặc dữ liệu offer không hợp lệ.`);
     }
@@ -114,7 +116,16 @@ function setConnected(value) {
   $("#connection").textContent = value ? "Đã kết nối Eldorado" : "Chưa kết nối";
   $(".rail-foot").classList.toggle("connected", value);
   $("#connect").textContent = value ? "Đổi kết nối" : "Kết nối Seller API";
-  $("#publish").disabled = !value || !staged.length || running;
+  updatePublishButton();
+}
+
+function updatePublishButton() {
+  const missing = staged.filter((offer) => offer.photoReady === false).length;
+  $("#publish").disabled = !connected || !staged.length || running || missing > 0;
+  const photoNote = $("#preview-photo-note");
+  photoNote.hidden = !missing;
+  photoNote.textContent = missing ?
+    `${missing} offer thiếu ảnh chính. Hãy bổ sung dữ liệu ảnh đã tải trên Eldorado vào file trước khi đăng.` : "";
 }
 
 function matchingOffers() {
@@ -447,7 +458,7 @@ async function refresh() {
 function renderPreview() {
   $("#preview").hidden = !staged.length;
   $("#preview-title").textContent = `Xem trước ${staged.length} offer`;
-  $("#publish").disabled = !connected || !staged.length || running;
+  updatePublishButton();
   const table = $("#preview-rows");
   table.replaceChildren();
   for (const offer of staged) {
@@ -457,7 +468,13 @@ function renderPreview() {
     cell(row, offer.title);
     cell(row, currency.format(offer.price));
     cell(row, number.format(offer.quantity));
-    const result = cell(row, event ? results[event.status] : "Sẵn sàng");
+    const result = cell(row, event ? results[event.status] : offer.photoReady === false ? "Thiếu ảnh chính" : "Sẵn sàng");
+    if (event?.detail) {
+      const detail = document.createElement("small");
+      detail.className = "publish-detail";
+      detail.textContent = event.detail;
+      result.append(detail);
+    }
     if (event?.offer_id) result.title = event.offer_id;
   }
 }

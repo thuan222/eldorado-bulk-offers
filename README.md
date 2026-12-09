@@ -53,3 +53,5 @@ In **Chỉnh offer**, expand **Chi tiết vật phẩm và giao hàng** to edit 
 [Open the dashboard preview](https://thuan222.github.io/eldorado-bulk-offers/) without running a local server. You can edit sample offers and preview a prepared CSV entirely in the browser. The live Seller API connection and publishing require the Python dashboard described above. Never enter a Client Secret into the public preview.
 
 To pause or resume several offers, select their checkboxes and use **Tạm dừng đã chọn** or **Bật bán đã chọn**. The header checkbox covers the current filtered list. Existing selections stay selected when you change the filter, and the toolbar shows how many are outside the current view.
+
+Steal a Brainrot offers require an image in Eldorado's listing form. A preview now flags rows without a main image. Include Eldorado-hosted image references in `details.mainOfferImage` before publishing. The Seller API guide excludes photo uploads. Rejected rows display the details returned by Eldorado when available.

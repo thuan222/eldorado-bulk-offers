@@ -40,6 +40,34 @@ def encode(value):
     ).encode("utf-8")
 
 
+def has_offer_photo(payload):
+    image = payload["details"].get("mainOfferImage")
+    return isinstance(image, dict) and any(
+        isinstance(image.get(key), str) and image[key].strip()
+        for key in ("smallImage", "largeImage", "originalSizeImage")
+    )
+
+
+def seller_error_message(error):
+    try:
+        body = json.loads(error.read(16384))
+    except (OSError, UnicodeError, ValueError):
+        return ""
+    if not isinstance(body, dict):
+        return ""
+    messages = []
+    for key in ("messages", "errors", "message", "detail", "title"):
+        value = body.get(key)
+        if isinstance(value, dict):
+            messages.extend(f"{field}: {message}" for field, group in value.items()
+                            for message in (group if isinstance(group, list) else [group])
+                            if isinstance(message, str))
+        else:
+            messages.extend(message for message in (value if isinstance(value, list) else [value])
+                            if isinstance(message, str))
+    return " ".join(" ".join(dict.fromkeys(messages)).split())[:480]
+
+
 def read_batch(path):
     with path.open(encoding="utf-8-sig", newline="") as source:
         return parse_batch(source)
@@ -133,6 +161,10 @@ def publish(offers, journal, limit, *, credentials=None, report=None):
             pending.append((sku, payload, digest))
         if not pending:
             return
+        missing = [sku for sku, payload, _ in pending if not has_offer_photo(payload)]
+        if missing:
+            suffix = f" và {len(missing) - 3} offer khác" if len(missing) > 3 else ""
+            raise ValueError(f"Thiếu ảnh chính Eldorado cho {', '.join(missing[:3])}{suffix}.")
         if credentials is None:
             client_id = os.environ.get("ELDORADO_CLIENT_ID") or input("Client ID: ").strip()
             secret = os.environ.get("ELDORADO_CLIENT_SECRET") or getpass.getpass("Client secret: ")
@@ -151,10 +183,12 @@ def publish(offers, journal, limit, *, credentials=None, report=None):
                 if status != 201 or not result.get("id"):
                     raise ValueError("response did not confirm the new offer ID")
             except HTTPError as error:
+                detail = seller_error_message(error)
                 if error.code in {400, 401, 403, 404, 405, 409, 413, 415, 422, 429}:
-                    record(log, sku, digest, "rejected", report, http=error.code)
-                    raise ValueError(f"{sku}: HTTP {error.code}; batch stopped") from error
-                record(log, sku, digest, "uncertain", report, http=error.code)
+                    record(log, sku, digest, "rejected", report, http=error.code, detail=detail)
+                    suffix = f" — {detail}" if detail else ""
+                    raise ValueError(f"{sku}: Eldorado trả về HTTP {error.code}{suffix}") from error
+                record(log, sku, digest, "uncertain", report, http=error.code, detail=detail)
                 raise ValueError(f"{sku}: HTTP {error.code}; verify in Eldorado") from error
             except (OSError, ValueError, AttributeError) as error:
                 record(log, sku, digest, "uncertain", report)

@@ -15,7 +15,7 @@ from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 import webbrowser
 
-from eldorado_batch import OFFERS, TOKEN, parse_batch, publish, send
+from eldorado_batch import OFFERS, TOKEN, has_offer_photo, parse_batch, publish, send
 from sab_details import (AUTOMATED, catalog_view, merge_attributes, serialize_attributes,
                          settings_for, validate_settings)
 
@@ -347,7 +347,8 @@ class Handler(BaseHTTPRequestHandler):
                 return {"started": True}
             return [{"sku": sku, "title": payload["details"]["offerTitle"],
                      "quantity": payload["details"]["pricing"]["quantity"],
-                     "price": payload["details"]["pricing"]["pricePerUnit"]["amount"]}
+                     "price": payload["details"]["pricing"]["pricePerUnit"]["amount"],
+                     "photoReady": has_offer_photo(payload)}
                     for sku, (payload, _) in offers.items()]
         raise ValueError("Thao tác không hợp lệ.")
 

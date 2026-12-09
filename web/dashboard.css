@@ -66,6 +66,8 @@ tr:has(.offer-checkbox:checked) { background: #23222a; }
 .selection-errors { border-top: 1px solid var(--line); color: #ffb3ac; padding: 12px 17px; }
 .empty-row { color: var(--muted); text-align: center; padding: 29px 18px; }
 .upload { padding: 20px; margin-bottom: 20px; }
+.preview-photo-note { margin: 0; padding: 11px 18px; border-top: 1px solid var(--line); color: var(--gold); }
+.publish-detail { overflow-wrap: anywhere; max-width: 350px; }
 .upload form { display: flex; align-items: end; flex-wrap: wrap; gap: 11px; margin-top: 15px; }
 label { display: grid; gap: 7px; font-weight: 600; font-size: 14px; }
 input[type=file] { max-width: 100%; }
