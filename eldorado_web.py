@@ -219,6 +219,22 @@ class Dashboard:
         _, result = send(path, quantity, self.token(), method="PUT")
         return result
 
+    def set_offer_state(self, offer_id, state):
+        offer_id = str(UUID(offer_id))
+        transitions = {"Paused": ("Active", "pause"), "Active": ("Paused", "resume")}
+        if not isinstance(state, str) or state not in transitions:
+            raise ValueError("Chỉ hỗ trợ Tạm dừng hoặc Bật bán.")
+        expected, action = transitions[state]
+        with self.edit_lock:
+            token = self.token()
+            current = offer_summary(self.find_offer(offer_id, token))
+            if current["state"] == state:
+                return current
+            if current["state"] != expected:
+                raise ValueError("Trạng thái offer đã thay đổi. Hãy làm mới danh sách.")
+            send(f"{OFFERS}/{offer_id}/{action}", None, token)
+            return offer_summary(self.find_offer(offer_id, token))
+
     def start_batch(self, offers):
         with self.lock:
             if not self.credentials:
@@ -322,6 +338,8 @@ class Handler(BaseHTTPRequestHandler):
             return {"quantity": dashboard.set_quantity(body["id"], body["quantity"])}
         if path == "/api/edit-offer":
             return dashboard.edit_offer(body["id"], body["changes"], body["before"])
+        if path == "/api/offer-state":
+            return dashboard.set_offer_state(body["id"], body["state"])
         if path in {"/api/preview", "/api/publish"}:
             offers = parse_batch(io.StringIO(body["csv"].lstrip("\ufeff"), newline=""))
             if path == "/api/publish":

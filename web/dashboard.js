@@ -22,6 +22,7 @@ let events = new Map();
 let running = false;
 let offerCatalog;
 let detailsReady = false;
+const changingState = new Set();
 const emptySettings = {
   itemId:"", traits:[], mutation:"", incomeRange:"", incomeValue:null, deliveryTime:"Minute20", discounts:[]
 };
@@ -134,13 +135,14 @@ function renderInventory() {
       title.append(detail);
     }
     const status = document.createElement("span");
-    status.className = `pill ${offer.quantity ? offer.state.toLowerCase() : "empty"}`;
-    status.textContent = offer.quantity ? (statuses[offer.state] ?? offer.state) : "Hết hàng";
+    status.className = `pill ${offer.state.toLowerCase()}`;
+    status.textContent = statuses[offer.state] ?? offer.state;
     cell(row, "").append(status);
     cell(row, currency.format(offer.price));
     cell(row, number.format(offer.quantity));
     const action = document.createElement("button");
     action.textContent = "Chỉnh offer";
+    action.disabled = changingState.has(offer.id);
     action.addEventListener("click", () => {
       editing = {...offer, description: offer.description || "", settings: offer.settings || emptySettings};
       const form = $("#edit-form");
@@ -159,11 +161,39 @@ function renderInventory() {
       $(".edit-section").open = false;
       $("#edit-offer").showModal();
     });
-    cell(row, "").append(action);
+    const actions = document.createElement("div");
+    actions.className = "row-actions";
+    actions.append(action);
+    if (offer.state === "Active" || offer.state === "Paused") {
+      const next = offer.state === "Paused" ? "Active" : "Paused";
+      const toggle = document.createElement("button");
+      toggle.textContent = changingState.has(offer.id) ? "Đang cập nhật…" : next === "Active" ? "Bật bán" : "Tạm dừng";
+      toggle.className = next === "Active" ? "resume-offer" : "pause-offer";
+      toggle.disabled = changingState.has(offer.id);
+      toggle.addEventListener("click", () => changeOfferState(offer, next));
+      actions.append(toggle);
+    }
+    cell(row, "").append(actions);
   }
   if (!matching.length) {
     const empty = cell(table.insertRow(), "Không có offer phù hợp.", "empty-row");
     empty.colSpan = 5;
+  }
+}
+
+async function changeOfferState(offer, state) {
+  changingState.add(offer.id);
+  renderInventory();
+  try {
+    const updated = connected ? await api("/api/offer-state", {id:offer.id, state}) : {...offer, state};
+    inventory = inventory.map((row) => row.id === updated.id ? updated : row);
+    const status = statuses[updated.state] ?? updated.state;
+    notice(connected ? `Trạng thái trên Eldorado: ${status}.` : `Dòng mẫu: ${status}.`);
+  } catch (error) {
+    notice(`${error.message} Bấm Làm mới để kiểm tra trạng thái.`, true);
+  } finally {
+    changingState.delete(offer.id);
+    renderInventory();
   }
 }
 

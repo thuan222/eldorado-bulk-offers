@@ -30,7 +30,8 @@ def send(path, body, token=None, *, method="POST"):
     data = None if body is None else encode(body)
     request = Request(BASE + path, data=data, headers=headers, method=method)
     with build_opener(NoRedirect()).open(request, timeout=30) as response:
-        return response.status, json.load(response)
+        content = response.read()
+        return response.status, json.loads(content) if content.strip() else None
 
 
 def encode(value):

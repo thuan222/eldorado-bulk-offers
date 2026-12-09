@@ -53,6 +53,10 @@ td small { display: block; color: var(--muted); margin-top: 3px; }
 .pill.active { color: #87e7bd; background: #1c372f; }
 .pill.paused { color: #ffd489; background: #372e20; }
 .pill.closed, .pill.empty { color: #ffaca8; background: #392627; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.row-actions button { padding: 8px 10px; font-size: 14px; }
+.resume-offer { color: #87e7bd; }
+.pause-offer { color: var(--gold); }
 .empty-row { color: var(--muted); text-align: center; padding: 29px 18px; }
 .upload { padding: 20px; margin-bottom: 20px; }
 .upload form { display: flex; align-items: end; flex-wrap: wrap; gap: 11px; margin-top: 15px; }
