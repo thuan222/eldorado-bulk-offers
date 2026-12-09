@@ -15,7 +15,8 @@ from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 import webbrowser
 
-from eldorado_batch import OFFERS, TOKEN, has_offer_photo, parse_batch, publish, send
+from eldorado_batch import OFFERS, TOKEN, encode, has_offer_photo, parse_batch, publish, send
+from eldorado_photos import IMAGE_FIELDS, MAX_IMAGE_SIZE, upload_offer_photo
 from sab_details import (AUTOMATED, catalog_view, merge_attributes, serialize_attributes,
                          settings_for, validate_settings)
 
@@ -294,11 +295,20 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         try:
             if self.command == "POST":
-                if (self.headers.get("Origin") != f"http://{self.server.host_header}"
-                    or self.headers.get_content_type() != "application/json"):
+                if self.headers.get("Origin") != f"http://{self.server.host_header}":
                     self.json_response(403, {"error": "Nguồn yêu cầu không hợp lệ."})
                     return
                 size = int(self.headers["Content-Length"])
+                if path == "/api/offer-photo":
+                    if self.headers.get_content_type() != "application/octet-stream":
+                        raise ValueError("Dữ liệu ảnh không hợp lệ.")
+                    if not 0 < size <= MAX_IMAGE_SIZE:
+                        raise ValueError("Ảnh phải có dung lượng tối đa 10 MB.")
+                    token = self.server.dashboard.token()
+                    self.json_response(200, upload_offer_photo(self.rfile.read(size), token))
+                    return
+                if self.headers.get_content_type() != "application/json":
+                    raise ValueError("Yêu cầu phải dùng JSON.")
                 if not 0 < size <= 12_000_000:
                     raise ValueError("File quá lớn hoặc không có dữ liệu.")
                 body = json.loads(self.rfile.read(size))
@@ -323,6 +333,8 @@ class Handler(BaseHTTPRequestHandler):
             self.json_response(400, {"error": str(error)})
         except KeyError:
             self.json_response(502, {"error": "Thiếu trường dữ liệu trong yêu cầu hoặc phản hồi."})
+        except PermissionError as error:
+            self.json_response(403, {"error": str(error)})
         except OSError:
             self.json_response(502, {"error": "Không đọc được dữ liệu từ Eldorado hoặc máy cục bộ."})
 
@@ -343,6 +355,18 @@ class Handler(BaseHTTPRequestHandler):
         if path in {"/api/preview", "/api/publish"}:
             offers = parse_batch(io.StringIO(body["csv"].lstrip("\ufeff"), newline=""))
             if path == "/api/publish":
+                photos = body.get("photos", {})
+                if not isinstance(photos, dict) or not photos.keys() <= offers.keys():
+                    raise ValueError("Ảnh phải khớp SKU trong file CSV.")
+                for sku, photo in photos.items():
+                    if not isinstance(photo, dict) or set(photo) != set(IMAGE_FIELDS) or not all(
+                        isinstance(value, str) and 0 < len(value) <= 512 and "/" not in value and "\\" not in value
+                        for value in photo.values()
+                    ):
+                        raise ValueError(f"{sku}: Tham chiếu ảnh Eldorado không hợp lệ.")
+                    payload, digest = offers[sku]
+                    payload["details"]["mainOfferImage"] = photo
+                    offers[sku] = (payload, sha256(encode(payload)).hexdigest())
                 dashboard.start_batch(offers)
                 return {"started": True}
             return [{"sku": sku, "title": payload["details"]["offerTitle"],

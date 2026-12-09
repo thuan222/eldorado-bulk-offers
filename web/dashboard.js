@@ -20,6 +20,10 @@ let csvText = "";
 let staged = [];
 let events = new Map();
 let running = false;
+let uploadingPhotos = false;
+const selectedPhotos = new Map();
+const uploadedPhotos = new Map();
+const photoErrors = new Map();
 let offerCatalog;
 let detailsReady = false;
 const changingState = new Set();
@@ -120,12 +124,109 @@ function setConnected(value) {
 }
 
 function updatePublishButton() {
-  const missing = staged.filter((offer) => offer.photoReady === false).length;
-  $("#publish").disabled = !connected || !staged.length || running || missing > 0;
+  const missing = staged.filter((offer) => !offer.photoReady && !uploadedPhotos.has(offer.sku)).length;
+  const pending = selectedPhotos.size;
+  $("#publish").disabled = !connected || !staged.length || running || uploadingPhotos || missing > 0 || pending > 0;
+  const upload = $("#upload-photos");
+  upload.hidden = pagesMode;
+  upload.disabled = !connected || running || uploadingPhotos || !pending;
+  upload.textContent = uploadingPhotos ? "Đang tải ảnh…" : pending ? `Tải ảnh đã chọn (${pending})` : "Tải ảnh đã chọn";
   const photoNote = $("#preview-photo-note");
-  photoNote.hidden = !missing;
-  photoNote.textContent = missing ?
-    `${missing} offer thiếu ảnh chính. Hãy bổ sung dữ liệu ảnh đã tải trên Eldorado vào file trước khi đăng.` : "";
+  photoNote.hidden = !missing && !pending;
+  photoNote.textContent = pagesMode ?
+    `${missing} offer thiếu ảnh chính. Dùng dashboard cục bộ để tải ảnh.` :
+    `${missing ? `${missing} offer chưa có ảnh trên Eldorado. ` : ""}Chọn ảnh cho từng dòng rồi bấm Tải ảnh đã chọn.`;
+}
+
+function clearPhotos() {
+  selectedPhotos.clear();
+  uploadedPhotos.clear();
+  photoErrors.clear();
+}
+
+function photoCell(row, offer) {
+  const group = document.createElement("div");
+  group.className = "offer-photo";
+  const pending = selectedPhotos.get(offer.sku);
+  const uploaded = uploadedPhotos.get(offer.sku);
+  const status = document.createElement("small");
+  status.textContent = photoErrors.get(offer.sku) || (pending ? pending.name :
+    uploaded ? "Đã tải lên" : offer.photoReady ? "Có ảnh trong CSV" : "Thiếu ảnh chính");
+  group.append(status);
+  if (!pagesMode) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".jpg,.jpeg,.png,.heic,image/jpeg,image/png,image/heic";
+    input.setAttribute("aria-label", `Ảnh chính cho ${offer.sku}`);
+    input.disabled = running || uploadingPhotos || ["created", "skipped"].includes(events.get(offer.sku)?.status);
+    input.addEventListener("change", () => {
+      const file = input.files[0];
+      if (!file) return;
+      if (!file.size || file.size > 10 * 1024 * 1024 || !/\.(?:jpe?g|png|heic)$/i.test(file.name)) {
+        notice("Chọn ảnh JPEG, PNG hoặc HEIC có dung lượng tối đa 10 MB.", true);
+        input.value = "";
+        return;
+      }
+      selectedPhotos.set(offer.sku, file);
+      uploadedPhotos.delete(offer.sku);
+      photoErrors.delete(offer.sku);
+      renderPreview();
+    });
+    group.append(input);
+    if (pending) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Bỏ ảnh đã chọn";
+      remove.disabled = uploadingPhotos;
+      remove.addEventListener("click", () => {
+        selectedPhotos.delete(offer.sku);
+        photoErrors.delete(offer.sku);
+        renderPreview();
+      });
+      group.append(remove);
+    }
+  }
+  cell(row, "").append(group);
+}
+
+async function uploadSelectedPhotos() {
+  if (!connected || uploadingPhotos || running || !selectedPhotos.size) return;
+  uploadingPhotos = true;
+  $("#connect").disabled = true;
+  $("#file").disabled = true;
+  photoErrors.clear();
+  renderPreview();
+  const batch = [...selectedPhotos];
+  let count = 0;
+  let denied = "";
+  try {
+    for (const [sku, file] of batch) {
+      notice(`Đang tải ảnh · ${count + photoErrors.size + 1}/${batch.length}`);
+      try {
+        const response = await fetch("/api/offer-photo", {
+          method:"POST", headers:{"Content-Type":"application/octet-stream"}, body:file,
+        });
+        const data = await response.json();
+        if (response.status === 403) {
+          denied = data.error || "Eldorado từ chối quyền tải ảnh.";
+          photoErrors.set(sku, denied);
+          break;
+        }
+        if (!response.ok) throw new Error(data.error || "Không tải được ảnh.");
+        uploadedPhotos.set(sku, data);
+        selectedPhotos.delete(sku);
+        count++;
+      } catch (error) {
+        photoErrors.set(sku, error.message);
+      }
+    }
+    notice(denied || `Đã tải ${count}/${batch.length} ảnh lên Eldorado.`, count !== batch.length);
+  } finally {
+    uploadingPhotos = false;
+    $("#connect").disabled = false;
+    $("#file").disabled = false;
+    renderPreview();
+  }
 }
 
 function matchingOffers() {
@@ -468,7 +569,9 @@ function renderPreview() {
     cell(row, offer.title);
     cell(row, currency.format(offer.price));
     cell(row, number.format(offer.quantity));
-    const result = cell(row, event ? results[event.status] : offer.photoReady === false ? "Thiếu ảnh chính" : "Sẵn sàng");
+    photoCell(row, offer);
+    const ready = (offer.photoReady || uploadedPhotos.has(offer.sku)) && !selectedPhotos.has(offer.sku);
+    const result = cell(row, event ? results[event.status] : ready ? "Sẵn sàng" : "Chờ ảnh");
     if (event?.detail) {
       const detail = document.createElement("small");
       detail.className = "publish-detail";
@@ -553,10 +656,12 @@ $("#connect-form").addEventListener("submit", async (event) => {
   button.disabled = true;
   try {
     await api("/api/connect", Object.fromEntries(new FormData(form)));
+    clearPhotos();
     form.reset();
     $("#credentials").close();
     inventory = [];
     setConnected(true);
+    renderPreview();
     renderInventory();
     await refresh();
   } catch (error) {
@@ -621,14 +726,15 @@ $("#edit-form").addEventListener("invalid", (event) => {
   if (event.target.closest("#item-details")) $(".edit-section").open = true;
 }, true);
 $("#file").addEventListener("change", () => {
-  if (!running) {
+  if (!running && !uploadingPhotos) {
+    clearPhotos();
     staged = [];
     renderPreview();
   }
 });
 $("#preview-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (running) return notice("Đợi lô đang đăng hoàn tất.");
+  if (running || uploadingPhotos) return notice("Đợi thao tác đang chạy hoàn tất.");
   const button = event.currentTarget.querySelector("button");
   button.disabled = true;
   try {
@@ -637,6 +743,7 @@ $("#preview-form").addEventListener("submit", async (event) => {
     const content = await file.text();
     staged = await api("/api/preview", {csv:content});
     csvText = content;
+    clearPhotos();
     events.clear();
     renderPreview();
     notice(connected ? "" : pagesMode ? "Đã xem trước file. Dữ liệu vẫn ở trong trình duyệt." : "Kết nối Seller API để đăng offer.");
@@ -648,11 +755,12 @@ $("#preview-form").addEventListener("submit", async (event) => {
     button.disabled = false;
   }
 });
+$("#upload-photos").addEventListener("click", uploadSelectedPhotos);
 $("#publish").addEventListener("click", async () => {
   if (!window.confirm(`Đăng ${staged.length} offer vào cửa hàng Eldorado?`)) return;
   $("#publish").disabled = true;
   try {
-    await api("/api/publish", {csv:csvText});
+    await api("/api/publish", {csv:csvText, photos:Object.fromEntries(uploadedPhotos)});
     notice("Đang đăng lô offer…");
     followBatch();
   } catch (error) {

@@ -65,9 +65,12 @@
         <form id="preview-form"><label>File offer<input id="file" type="file" accept=".csv,text/csv" required></label><button class="primary">Xem trước</button></form>
       </section>
       <section class="surface" id="preview" hidden>
-        <div class="section-head"><h2 id="preview-title">Xem trước</h2><button id="publish" class="primary">Đăng lên Eldorado</button></div>
+        <div class="section-head"><h2 id="preview-title">Xem trước</h2><div class="row-actions">
+          <button id="upload-photos" type="button">Tải ảnh đã chọn</button>
+          <button id="publish" type="button" class="primary">Đăng lên Eldorado</button>
+        </div></div>
         <p id="preview-photo-note" class="preview-photo-note" role="status" hidden></p>
-        <div class="scroll"><table><thead><tr><th scope="col">SKU</th><th scope="col">Offer</th><th scope="col">Giá / món</th><th scope="col">Số lượng</th><th scope="col">Kết quả</th></tr></thead><tbody id="preview-rows"></tbody></table></div>
+        <div class="scroll"><table><thead><tr><th scope="col">SKU</th><th scope="col">Offer</th><th scope="col">Giá / món</th><th scope="col">Số lượng</th><th scope="col">Ảnh chính</th><th scope="col">Kết quả</th></tr></thead><tbody id="preview-rows"></tbody></table></div>
       </section>
     </section>
     <p id="notice" role="status" class="notice" hidden></p>

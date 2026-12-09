@@ -55,3 +55,5 @@ In **Chỉnh offer**, expand **Chi tiết vật phẩm và giao hàng** to edit 
 To pause or resume several offers, select their checkboxes and use **Tạm dừng đã chọn** or **Bật bán đã chọn**. The header checkbox covers the current filtered list. Existing selections stay selected when you change the filter, and the toolbar shows how many are outside the current view.
 
 Steal a Brainrot offers require an image in Eldorado's listing form. A preview now flags rows without a main image. Include Eldorado-hosted image references in `details.mainOfferImage` before publishing. The Seller API guide excludes photo uploads. Rejected rows display the details returned by Eldorado when available.
+
+In the local dashboard, preview the CSV and use each row's **Ảnh chính** picker to assign a JPEG, PNG or HEIC up to 10 MB. Click **Tải ảnh đã chọn** to send the files using the marketplace form's upload route. If Eldorado accepts the connected Seller API token for that route, the resulting image references are attached to the matching SKU at publish time. Eldorado does not document image uploads as a Seller API capability, so a permission rejection must be handled on the Eldorado website.
