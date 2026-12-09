@@ -67,7 +67,7 @@ function renderInventory() {
   table.replaceChildren();
   for (const offer of matching) {
     const row = table.insertRow();
-    const title = cell(row, offer.title);
+    const title = cell(row, offer.title || offer.item || "Offer");
     if (offer.item) {
       const detail = document.createElement("small");
       detail.textContent = offer.item;
@@ -80,12 +80,19 @@ function renderInventory() {
     cell(row, currency.format(offer.price));
     cell(row, number.format(offer.quantity));
     const action = document.createElement("button");
-    action.textContent = "Chỉnh tồn";
+    action.textContent = "Chỉnh offer";
     action.addEventListener("click", () => {
-      editing = offer;
-      $("#quantity-title").textContent = `${offer.title} · Hiện có ${offer.quantity}${connected ? "" : " · Dữ liệu mẫu"}`;
-      $("#quantity-value").value = offer.quantity;
-      $("#quantity").showModal();
+      editing = {...offer, description: offer.description || ""};
+      const form = $("#edit-form");
+      for (const field of ["title", "price", "quantity", "description"]) {
+        form.elements[field].value = editing[field];
+      }
+      $("#edit-context").textContent = connected ? (offer.item || "Steal a Brainrot") : "Dữ liệu mẫu";
+      $("#edit-error").hidden = true;
+      const link = $("#edit-on-eldorado");
+      link.hidden = !offer.editUrl;
+      if (offer.editUrl) link.href = offer.editUrl;
+      $("#edit-offer").showModal();
     });
     cell(row, "").append(action);
   }
@@ -184,23 +191,44 @@ $("#connect-form").addEventListener("submit", async (event) => {
     button.disabled = false;
   }
 });
-$("#quantity-form").addEventListener("submit", async (event) => {
+$("#edit-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const button = event.currentTarget.querySelector(".primary");
-  const quantity = $("#quantity-value").valueAsNumber;
-  button.disabled = true;
-  try {
-    const result = connected ? await api("/api/quantity", {id:editing.id, quantity}) : {quantity};
-    editing.quantity = result.quantity;
-    $("#quantity").close();
-    renderInventory();
-    notice(connected ? "Đã cập nhật tồn kho trên Eldorado." : "Đã cập nhật dòng mẫu.");
-  } catch (error) {
-    $("#quantity").close();
-    notice(`${error.message} Làm mới để kiểm tra số lượng trước khi thử lại.`, true);
-  } finally {
-    button.disabled = false;
+  const form = event.currentTarget;
+  const errorText = $("#edit-error");
+  errorText.hidden = true;
+  const before = {};
+  const changes = {};
+  for (const field of ["title", "price", "quantity", "description"]) {
+    const input = form.elements[field];
+    const value = input.type === "number" ? input.valueAsNumber : input.value;
+    if (value !== editing[field]) {
+      before[field] = editing[field];
+      changes[field] = value;
+    }
   }
+  const dialog = $("#edit-offer");
+  if (!Object.keys(changes).length) {
+    dialog.close();
+    return;
+  }
+  const controls = [...form.querySelectorAll("button, input, textarea")];
+  controls.forEach((control) => control.disabled = true);
+  const offer = editing;
+  try {
+    const result = connected ? await api("/api/edit-offer", {id:offer.id, changes, before}) : {...offer, ...changes};
+    inventory = inventory.map((row) => row.id === offer.id ? result : row);
+    dialog.close();
+    renderInventory();
+    notice(connected ? "Đã lưu thay đổi trên Eldorado." : "Đã cập nhật dòng mẫu.");
+  } catch (error) {
+    errorText.textContent = error.message;
+    errorText.hidden = false;
+  } finally {
+    controls.forEach((control) => control.disabled = false);
+  }
+});
+$("#edit-offer").addEventListener("cancel", (event) => {
+  if ($("#edit-form .primary").disabled) event.preventDefault();
 });
 $("#file").addEventListener("change", () => {
   if (!running) {

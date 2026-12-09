@@ -40,7 +40,7 @@ python eldorado_web.py --open
 The dashboard listens on http://127.0.0.1:8765. It shows sample data until you connect through **Kết nối Seller API**. Credentials are held in memory for the lifetime of the local process.
 
 - **Tồn kho** loads your Steal a Brainrot offers from Eldorado, with search and status filters.
-- **Chỉnh tồn** sets the total quantity for an existing offer. Refresh before editing if sales may have changed the quantity.
+- **Chỉnh offer** edits the USD price, total quantity, title and description of an existing offer. The dashboard checks for changes before saving. If an offer has delivery or attribute data the API cannot fully represent, use **Mở trên Eldorado** to edit it on the marketplace.
 - **Đăng hàng loạt** previews a prepared `sku,payload_json` CSV and submits it only after confirmation. The dashboard displays per-row results and records them in a local journal.
 
 The CSV described under Input still needs the appropriate Seller API JSON for mutation and income values before creating new offers.

@@ -66,12 +66,22 @@
       <div class="actions"><button type="button" data-close="credentials">Hủy</button><button class="primary">Kết nối</button></div>
     </form>
   </dialog>
-  <dialog id="quantity">
-    <form id="quantity-form">
-      <h2>Cập nhật tồn kho</h2>
-      <p id="quantity-title"></p>
-      <label>Tồn kho mới<input id="quantity-value" type="number" min="0" max="2147483647" step="1" required></label>
-      <div class="actions"><button type="button" data-close="quantity">Hủy</button><button class="primary">Lưu số lượng</button></div>
+  <dialog id="edit-offer" aria-labelledby="edit-heading">
+    <form id="edit-form">
+      <h2 id="edit-heading">Chỉnh offer</h2>
+      <p id="edit-context"></p>
+      <label>Tiêu đề<input name="title" maxlength="160"></label>
+      <div class="edit-grid">
+        <label>Giá USD / món<input name="price" type="number" min="0.01" max="999999999999" step="0.01" required></label>
+        <label>Tổng số lượng<input name="quantity" type="number" min="0" max="2147483647" step="1" required></label>
+      </div>
+      <label>Mô tả<textarea name="description" rows="5" maxlength="2000"></textarea></label>
+      <p id="edit-error" role="alert" hidden></p>
+      <div class="actions">
+        <a id="edit-on-eldorado" target="_blank" rel="noopener noreferrer" hidden>Mở trên Eldorado</a>
+        <button type="button" data-close="edit-offer">Hủy</button>
+        <button class="primary">Lưu thay đổi</button>
+      </div>
     </form>
   </dialog>
 </body>

@@ -2,10 +2,12 @@
 
 from argparse import ArgumentParser
 import csv
+from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
+import math
 from pathlib import Path
 from threading import Lock, Thread
 import time
@@ -23,6 +25,95 @@ ASSETS = {
     "/dashboard.css": ("dashboard.css", "text/css"),
     "/dashboard.js": ("dashboard.js", "text/javascript"),
 }
+EDIT_FIELDS = ("title", "description", "price", "quantity")
+EDIT_URL = "https://www.eldorado.gg/dashboard/offers/CustomItem/edit/"
+
+
+def offer_summary(offer):
+    return {
+        "id": offer["id"], "title": offer.get("offerTitle") or "",
+        "description": offer.get("description") or "",
+        "quantity": offer["quantity"], "state": offer["offerState"],
+        "price": (offer.get("pricePerUnitInUSD") or offer["pricePerUnit"])["amount"],
+        "item": next((value["value"] for value in offer.get("tradeEnvironmentValues") or []
+                      if value["name"] == "Brainrot"), ""),
+        "editUrl": EDIT_URL + str(UUID(offer["id"])),
+    }
+
+
+def validate_edit(changes, before):
+    if not isinstance(changes, dict) or not changes or not isinstance(before, dict):
+        raise ValueError("Chưa có thay đổi để lưu.")
+    if not changes.keys() <= set(EDIT_FIELDS) or changes.keys() != before.keys():
+        raise ValueError("Dữ liệu chỉnh sửa không hợp lệ.")
+    if "title" in changes:
+        title = changes["title"]
+        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 160:
+            raise ValueError("Tiêu đề cần từ 1 đến 160 ký tự.")
+        changes["title"] = title.strip()
+    if "description" in changes:
+        description = changes["description"]
+        if not isinstance(description, str) or len(description) > 2000:
+            raise ValueError("Mô tả tối đa 2.000 ký tự.")
+    if "quantity" in changes:
+        quantity = changes["quantity"]
+        if type(quantity) is not int or not 0 <= quantity <= 2147483647:
+            raise ValueError("Số lượng phải là số nguyên từ 0 đến 2.147.483.647.")
+    if "price" in changes:
+        try:
+            price = Decimal(str(changes["price"]))
+            if not price.is_finite() or not 0 < price <= Decimal("999999999999"):
+                raise ValueError
+            if price != price.quantize(Decimal("0.01")):
+                raise ValueError
+            changes["price"] = float(price)
+        except (InvalidOperation, ValueError):
+            raise ValueError("Giá USD phải lớn hơn 0 và có tối đa hai chữ số thập phân.") from None
+
+
+def content_payload(offer, changes):
+    try:
+        details = {
+            "offerTitle": changes.get("title", offer.get("offerTitle") or ""),
+            "description": changes.get("description", offer.get("description") or ""),
+            "mainOfferImage": offer["mainOfferImage"], "offerImages": offer["offerImages"],
+            "guaranteedDeliveryTime": offer["guaranteedDeliveryTime"],
+            "pricing": {
+                "quantity": changes.get("quantity", offer["quantity"]),
+                "minQuantity": offer["minQuantity"] or 1,
+                "volumeDiscounts": offer["volumeDiscounts"],
+                "pricePerUnit": ({"amount": changes["price"], "currency": "USD"}
+                                 if "price" in changes else offer["pricePerUnit"]),
+            },
+        }
+        environments = offer["tradeEnvironmentValues"]
+        attributes = []
+        if offer.get("offerAttributeIdValues") or offer.get("tradeEnvironmentAttributes"):
+            raise ValueError("Có thuộc tính cũ hoặc thuộc tính riêng của danh mục.")
+        for value in offer["attributes"] or []:
+            attribute = {"id": value["id"], "type": value["type"]}
+            if value["type"] == "Select":
+                attribute["values"] = [option["id"] for option in value["values"]]
+            elif value["type"] == "Numeric" and type(value.get("value")) in (int, float) and math.isfinite(value["value"]):
+                attribute["value"] = value["value"]
+            else:
+                raise ValueError("Có loại thuộc tính chưa hỗ trợ.")
+            attributes.append(attribute)
+        result = {"details": details, "augmentedGame": {
+            "gameId": offer["gameId"], "category": offer["category"],
+            "tradeEnvironmentId": environments[-1]["id"] if environments else None,
+            "offerAttributes": attributes,
+        }}
+        if details["guaranteedDeliveryTime"] in {"Automated", "Instant"}:
+            links = offer.get("robloxAccountLinkIds")
+            if not links and offer.get("robloxAccountLinkId"):
+                links = [offer["robloxAccountLinkId"]]
+            if not isinstance(links, list) or not links:
+                raise ValueError("Thiếu thông tin tài khoản giao tự động.")
+            result["robloxAccountLinkIds"] = [str(UUID(link)) for link in links]
+        return result
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise ValueError("Không thể giữ đủ dữ liệu của offer. Hãy dùng nút Mở trên Eldorado.") from error
 
 
 class Dashboard:
@@ -31,10 +122,11 @@ class Dashboard:
         self.access = None
         self.deadline = 0
         self.lock = Lock()
+        self.edit_lock = Lock()
         self.job = {"running": False, "events": [], "error": ""}
 
     def connect(self, client_id, secret):
-        with self.lock:
+        with self.edit_lock, self.lock:
             if self.job["running"]:
                 raise ValueError("Đợi lô đang đăng hoàn tất trước khi đổi tài khoản.")
             _, response = send(TOKEN, {"clientId": client_id, "clientSecret": secret})
@@ -55,25 +147,62 @@ class Dashboard:
                 self.set_token(result)
             return self.access
 
-    def inventory(self):
-        offers = {}
+    def inventory_rows(self, token):
         page = 1
-        token = self.token()
         while page <= 1000:
             query = urlencode({"gameId": 259, "category": "CustomItem", "pageSize": 50, "pageIndex": page})
             _, data = send(f"{OFFERS}?{query}", None, token, method="GET")
-            for offer in data["results"]:
-                offers[offer["id"]] = {
-                    "id": offer["id"], "title": offer["offerTitle"] or "Offer",
-                    "quantity": offer["quantity"], "state": offer["offerState"],
-                    "price": (offer.get("pricePerUnitInUSD") or offer["pricePerUnit"])["amount"],
-                    "item": next((v["value"] for v in (offer.get("tradeEnvironmentValues") or [])
-                                  if v["name"] == "Brainrot"), ""),
-                }
+            yield from data["results"]
             if page >= data["totalPages"]:
                 break
             page += 1
+
+    def inventory(self):
+        offers = {row["id"]: offer_summary(row) for row in self.inventory_rows(self.token())}
         return list(offers.values())
+
+    def find_offer(self, offer_id, token):
+        try:
+            _, result = send(f"{OFFERS}/{offer_id}", None, token, method="GET")
+        except HTTPError as error:
+            if error.code not in {401, 403, 404, 405}:
+                raise
+            offer = next((row for row in self.inventory_rows(token) if row["id"] == offer_id), None)
+        else:
+            offer = result.get("offer", result)
+        if (not offer or offer.get("id") != offer_id
+                or str(offer.get("gameId")) != "259" or offer.get("category") != "CustomItem"):
+            raise ValueError("Không tìm thấy offer Steal a Brainrot của tài khoản này.")
+        return offer
+
+    def edit_offer(self, offer_id, changes, before):
+        offer_id = str(UUID(offer_id))
+        validate_edit(changes, before)
+        with self.edit_lock:
+            token = self.token()
+            offer = self.find_offer(offer_id, token)
+            summary = offer_summary(offer)
+            if any(summary[field] != value for field, value in before.items()):
+                raise ValueError("Offer đã thay đổi trên Eldorado. Làm mới danh sách rồi sửa lại.")
+            minimum = offer.get("minQuantity") or 1
+            if "quantity" in changes and 0 < changes["quantity"] < minimum:
+                raise ValueError(f"Số lượng phải là 0 hoặc ít nhất {minimum}.")
+            path = f"{OFFERS}/{offer_id}"
+            if {"title", "description"} & changes.keys():
+                _, updated = send(path, content_payload(offer, changes), token, method="PUT")
+                return offer_summary(updated.get("offer", updated))
+            if "price" in changes:
+                amount = {"amount": changes["price"], "currency": "USD"}
+                _, updated = send(path + "/price", amount, token, method="PUT")
+                summary["price"] = updated["amount"]
+            if "quantity" in changes:
+                try:
+                    _, summary["quantity"] = send(path + "/quantity", changes["quantity"], token, method="PUT")
+                except (OSError, HTTPError, ValueError) as error:
+                    if "price" not in changes:
+                        raise
+                    raise ValueError("Đã lưu giá. Chưa xác nhận được số lượng mới, hãy làm mới để kiểm tra.") from error
+            return summary
 
     def set_quantity(self, offer_id, quantity):
         if type(quantity) is not int or not 0 <= quantity <= 2147483647:
@@ -181,6 +310,8 @@ class Handler(BaseHTTPRequestHandler):
             return {"connected": True}
         if path == "/api/quantity":
             return {"quantity": dashboard.set_quantity(body["id"], body["quantity"])}
+        if path == "/api/edit-offer":
+            return dashboard.edit_offer(body["id"], body["changes"], body["before"])
         if path in {"/api/preview", "/api/publish"}:
             offers = parse_batch(io.StringIO(body["csv"].lstrip("\ufeff"), newline=""))
             if path == "/api/publish":
