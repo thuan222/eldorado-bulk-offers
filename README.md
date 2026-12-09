@@ -46,3 +46,7 @@ The dashboard listens on http://127.0.0.1:8765. It shows sample data until you c
 The CSV described under Input still needs the appropriate Seller API JSON for mutation and income values before creating new offers.
 
 In **Chỉnh offer**, expand **Chi tiết vật phẩm và giao hàng** to edit the Steal a Brainrot item, rarity, traits, mutation, income range and exact income, in-game delivery time, and quantity discounts. The dashboard loads the current options from Eldorado's game catalog. Use **Mở trên Eldorado** to replace photos or switch delivery method.
+
+## GitHub Pages preview
+
+[Open the dashboard preview](https://thuan222.github.io/eldorado-bulk-offers/) without running a local server. You can edit sample offers and preview a prepared CSV entirely in the browser. The live Seller API connection and publishing require the Python dashboard described above. Never enter a Client Secret into the public preview.

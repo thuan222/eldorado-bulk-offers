@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Eldorado · Quản lý kho</title>
-  <link rel="stylesheet" href="/dashboard.css">
-  <script defer src="/dashboard.js"></script>
+  <link rel="stylesheet" href="./dashboard.css">
+  <script defer src="./dashboard.js"></script>
 </head>
 <body>
   <aside class="rail">
@@ -18,6 +18,7 @@
   </aside>
   <main>
     <header class="top"><span>Steal a Brainrot <span class="divider">/</span> Items</span><button id="connect">Kết nối Seller API</button></header>
+    <p id="hosting-note" class="hosting-note" hidden>Bản xem thử trên GitHub Pages. Dữ liệu là mẫu và các thao tác chỉ chạy trong trình duyệt.</p>
     <section id="inventory">
       <div class="heading">
         <div><h1>Tồn kho vật phẩm</h1><p>Theo dõi số lượng và bổ sung hàng cho từng offer.</p></div>
@@ -48,6 +49,7 @@
       <section class="surface upload">
         <h2>Nhập file CSV</h2>
         <p>Chọn CSV có hai cột <code>sku</code> và <code>payload_json</code>. Mỗi dòng chứa một offer.</p>
+        <p id="pages-upload-note" hidden>Bản này hỗ trợ xem trước CSV. Đăng offer cần máy chủ kết nối Seller API.</p>
         <form id="preview-form"><label>File offer<input id="file" type="file" accept=".csv,text/csv" required></label><button class="primary">Xem trước</button></form>
       </section>
       <section class="surface" id="preview" hidden>

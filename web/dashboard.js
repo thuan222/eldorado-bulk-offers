@@ -1,6 +1,7 @@
 "use strict";
 
 const $ = (selector) => document.querySelector(selector);
+const pagesMode = location.hostname.endsWith(".github.io");
 const statuses = {Active:"Đang bán", Paused:"Tạm dừng", Offline:"Ngoại tuyến", Closed:"Đã đóng"};
 const results = {sending:"Đang gửi", created:"Đã đăng", skipped:"Đã đăng trước đó", rejected:"Bị từ chối", uncertain:"Cần kiểm tra"};
 const currency = new Intl.NumberFormat("vi-VN", {style:"currency", currency:"USD"});
@@ -26,6 +27,10 @@ const emptySettings = {
 };
 
 async function api(path, body) {
+  if (pagesMode && path === "/api/status") return {connected:false, running:false, events:[]};
+  if (pagesMode && path === "/api/preview") return previewCsv(body.csv);
+  if (pagesMode && path !== "/api/offer-catalog") throw new Error("Chức năng này cần máy chủ Seller API.");
+  if (pagesMode) path = "./catalog.json";
   const options = body === undefined ? {} : {
     method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)
   };
@@ -33,6 +38,56 @@ async function api(path, body) {
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Yêu cầu thất bại.");
   return data;
+}
+
+function previewCsv(csv) {
+  const data = csv.replace(/^\uFEFF/, "");
+  const pattern = /("(?:[^"]|"")*"|[^,"\r\n]*)(,|\r\n|\n|\r|$)/gy;
+  const rows = [];
+  let row = [];
+  while (pattern.lastIndex < data.length) {
+    const match = pattern.exec(data);
+    if (!match || !match[0]) throw new Error("CSV có dấu ngoặc kép hoặc dấu phân cách không hợp lệ.");
+    row.push(match[1].startsWith('"') ? match[1].slice(1, -1).replaceAll('""', '"') : match[1]);
+    if (match[2] !== ",") {
+      rows.push(row);
+      row = [];
+    }
+  }
+  if (row.length) rows.push([...row, ""]);
+  const headers = rows.shift() || [];
+  const skuColumn = headers.indexOf("sku");
+  const payloadColumn = headers.indexOf("payload_json");
+  if (headers.length !== 2 || skuColumn < 0 || payloadColumn < 0) {
+    throw new Error("CSV phải có đúng hai cột sku,payload_json.");
+  }
+  const seen = new Set();
+  const offers = [];
+  for (const [index, fields] of rows.entries()) {
+    if (fields.length === 1 && fields[0] === "") continue;
+    try {
+      const sku = fields[skuColumn]?.trim();
+      const payload = JSON.parse(fields[payloadColumn] ?? "");
+      const game = payload.augmentedGame;
+      const details = payload.details;
+      const {quantity, minQuantity, pricePerUnit} = details.pricing;
+      if (fields.length !== 2 || !sku || seen.has(sku) || game.gameId !== "259"
+          || game.category !== "CustomItem" || !game.tradeEnvironmentId
+          || typeof details.offerTitle !== "string" || !details.offerTitle.trim()
+          || details.offerTitle.trim().length > 160 || !Number.isInteger(quantity)
+          || !Number.isInteger(minQuantity) || minQuantity < 1 || quantity < minQuantity
+          || quantity > 2147483647 || !Number.isFinite(pricePerUnit.amount)
+          || pricePerUnit.amount <= 0 || pricePerUnit.currency !== "USD") {
+        throw new Error();
+      }
+      seen.add(sku);
+      offers.push({sku, title:details.offerTitle, quantity, price:pricePerUnit.amount});
+    } catch {
+      throw new Error(`Dòng ${index + 2} có SKU trùng hoặc dữ liệu offer không hợp lệ.`);
+    }
+  }
+  if (!offers.length) throw new Error("CSV chưa có offer.");
+  return offers;
 }
 
 function notice(message, error = false) {
@@ -414,7 +469,7 @@ $("#preview-form").addEventListener("submit", async (event) => {
     csvText = content;
     events.clear();
     renderPreview();
-    notice(connected ? "" : "Kết nối Seller API để đăng offer.");
+    notice(connected ? "" : pagesMode ? "Đã xem trước file. Dữ liệu vẫn ở trong trình duyệt." : "Kết nối Seller API để đăng offer.");
   } catch (error) {
     staged = [];
     renderPreview();
@@ -436,6 +491,11 @@ $("#publish").addEventListener("click", async () => {
   }
 });
 
+if (pagesMode) {
+  $("#connect").hidden = true;
+  $("#hosting-note").hidden = false;
+  $("#pages-upload-note").hidden = false;
+}
 renderInventory();
 api("/api/status").then((job) => {
   setConnected(job.connected);
