@@ -23,6 +23,9 @@ let running = false;
 let offerCatalog;
 let detailsReady = false;
 const changingState = new Set();
+const selectedOffers = new Set();
+let changingSelection = false;
+let loadingInventory = false;
 const emptySettings = {
   itemId:"", traits:[], mutation:"", incomeRange:"", incomeValue:null, deliveryTime:"Minute20", discounts:[]
 };
@@ -106,6 +109,7 @@ function cell(row, text, className) {
 }
 
 function setConnected(value) {
+  if (value !== connected) selectedOffers.clear();
   connected = value;
   $("#connection").textContent = value ? "Đã kết nối Eldorado" : "Chưa kết nối";
   $(".rail-foot").classList.toggle("connected", value);
@@ -113,21 +117,68 @@ function setConnected(value) {
   $("#publish").disabled = !value || !staged.length || running;
 }
 
+function matchingOffers() {
+  const search = $("#search").value.trim().toLocaleLowerCase();
+  const filter = $("#filter").value;
+  return inventory.filter((offer) =>
+    `${offer.title} ${offer.item}`.toLocaleLowerCase().includes(search) &&
+    (!filter || (filter === "empty" ? offer.quantity === 0 : offer.state === filter)));
+}
+
+function canSelect(offer) {
+  return offer.state === "Active" || offer.state === "Paused";
+}
+
+function updateSelection(matching = matchingOffers()) {
+  const visible = matching.filter(canSelect);
+  const selected = inventory.filter((offer) => canSelect(offer) && selectedOffers.has(offer.id));
+  const hidden = selected.length - visible.filter((offer) => selectedOffers.has(offer.id)).length;
+  const count = $("#selection-count");
+  const header = $("#select-visible");
+  const visibleCount = visible.length - visible.filter((offer) => !selectedOffers.has(offer.id)).length;
+  header.checked = visibleCount > 0 && visibleCount === visible.length;
+  header.indeterminate = visibleCount > 0 && visibleCount < visible.length;
+  header.disabled = changingSelection || !visible.length;
+  $("#selection-bar").hidden = !selected.length && !changingSelection;
+  if (!changingSelection) {
+    count.textContent = `Đã chọn ${number.format(selected.length)} offer${hidden ? ` · ${number.format(hidden)} ngoài bộ lọc` : ""}`;
+  }
+  const active = selected.filter((offer) => offer.state === "Active").length;
+  const paused = selected.length - active;
+  $("#pause-selected").textContent = `Tạm dừng đã chọn (${number.format(active)})`;
+  $("#resume-selected").textContent = `Bật bán đã chọn (${number.format(paused)})`;
+  const blocked = changingSelection || changingState.size > 0 || loadingInventory;
+  $("#pause-selected").disabled = blocked || !active;
+  $("#resume-selected").disabled = blocked || !paused;
+  $("#clear-selection").disabled = changingSelection;
+}
+
 function renderInventory() {
   const active = inventory.filter((offer) => offer.state === "Active");
   $("#active").textContent = number.format(active.length);
   $("#stock").textContent = number.format(active.reduce((sum, offer) => sum + offer.quantity, 0));
   $("#paused").textContent = number.format(inventory.filter((offer) => offer.state === "Paused").length);
-  const search = $("#search").value.trim().toLocaleLowerCase();
-  const filter = $("#filter").value;
-  const matching = inventory.filter((offer) =>
-    `${offer.title} ${offer.item}`.toLocaleLowerCase().includes(search) &&
-    (!filter || (filter === "empty" ? offer.quantity === 0 : offer.state === filter)));
+  const ids = new Set(inventory.filter(canSelect).map((offer) => offer.id));
+  for (const id of selectedOffers) if (!ids.has(id)) selectedOffers.delete(id);
+  const matching = matchingOffers();
   $("#count").textContent = `${matching.length} / ${inventory.length} offer${connected ? "" : " · Dữ liệu mẫu"}`;
   const table = $("#offers");
   table.replaceChildren();
   for (const offer of matching) {
     const row = table.insertRow();
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.className = "offer-checkbox";
+    checkbox.dataset.offerId = offer.id;
+    checkbox.setAttribute("aria-label", `Chọn ${offer.title || offer.item || "offer"}`);
+    checkbox.disabled = changingSelection || !canSelect(offer);
+    checkbox.checked = selectedOffers.has(offer.id);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selectedOffers.add(offer.id);
+      else selectedOffers.delete(offer.id);
+      updateSelection();
+    });
+    cell(row, "", "check-cell").append(checkbox);
     const title = cell(row, offer.title || offer.item || "Offer");
     if (offer.item) {
       const detail = document.createElement("small");
@@ -142,7 +193,7 @@ function renderInventory() {
     cell(row, number.format(offer.quantity));
     const action = document.createElement("button");
     action.textContent = "Chỉnh offer";
-    action.disabled = changingState.has(offer.id);
+    action.disabled = changingSelection || loadingInventory || changingState.has(offer.id);
     action.addEventListener("click", () => {
       editing = {...offer, description: offer.description || "", settings: offer.settings || emptySettings};
       const form = $("#edit-form");
@@ -164,12 +215,12 @@ function renderInventory() {
     const actions = document.createElement("div");
     actions.className = "row-actions";
     actions.append(action);
-    if (offer.state === "Active" || offer.state === "Paused") {
+    if (canSelect(offer)) {
       const next = offer.state === "Paused" ? "Active" : "Paused";
       const toggle = document.createElement("button");
       toggle.textContent = changingState.has(offer.id) ? "Đang cập nhật…" : next === "Active" ? "Bật bán" : "Tạm dừng";
       toggle.className = next === "Active" ? "resume-offer" : "pause-offer";
-      toggle.disabled = changingState.has(offer.id);
+      toggle.disabled = changingSelection || loadingInventory || changingState.has(offer.id);
       toggle.addEventListener("click", () => changeOfferState(offer, next));
       actions.append(toggle);
     }
@@ -177,16 +228,22 @@ function renderInventory() {
   }
   if (!matching.length) {
     const empty = cell(table.insertRow(), "Không có offer phù hợp.", "empty-row");
-    empty.colSpan = 5;
+    empty.colSpan = 6;
   }
+  updateSelection(matching);
+}
+
+async function updateOfferState(offer, state) {
+  const updated = connected ? await api("/api/offer-state", {id:offer.id, state}) : {...offer, state};
+  inventory = inventory.map((row) => row.id === updated.id ? updated : row);
+  return updated;
 }
 
 async function changeOfferState(offer, state) {
   changingState.add(offer.id);
   renderInventory();
   try {
-    const updated = connected ? await api("/api/offer-state", {id:offer.id, state}) : {...offer, state};
-    inventory = inventory.map((row) => row.id === updated.id ? updated : row);
+    const updated = await updateOfferState(offer, state);
     const status = statuses[updated.state] ?? updated.state;
     notice(connected ? `Trạng thái trên Eldorado: ${status}.` : `Dòng mẫu: ${status}.`);
   } catch (error) {
@@ -195,6 +252,51 @@ async function changeOfferState(offer, state) {
     changingState.delete(offer.id);
     renderInventory();
   }
+}
+
+async function changeSelectedOffers(state) {
+  const from = state === "Paused" ? "Active" : "Paused";
+  const action = state === "Paused" ? "Tạm dừng" : "Bật bán";
+  const targets = inventory.filter((offer) => selectedOffers.has(offer.id) && offer.state === from);
+  if (!targets.length || changingSelection || changingState.size || loadingInventory) return;
+  if (connected && !window.confirm(`${action} ${targets.length} offer đã chọn trên Eldorado?`)) return;
+  changingSelection = true;
+  $("#refresh").disabled = true;
+  $("#connect").disabled = true;
+  $("#selection-errors").hidden = true;
+  renderInventory();
+  const errors = [];
+  let done = 0;
+  let tried = 0;
+  for (const offer of targets) {
+    tried++;
+    $("#selection-count").textContent = `${action} · ${number.format(tried)}/${number.format(targets.length)}`;
+    try {
+      const updated = await updateOfferState(offer, state);
+      if (updated.state !== state) throw new Error(`Eldorado báo ${statuses[updated.state] ?? updated.state}.`);
+      selectedOffers.delete(offer.id);
+      done++;
+    } catch (error) {
+      errors.push(`${offer.title || offer.item || offer.id} — ${error.message}`);
+      if (/HTTP (401|403|429)\b/.test(error.message)) break;
+    }
+  }
+  changingSelection = false;
+  $("#refresh").disabled = false;
+  $("#connect").disabled = false;
+  renderInventory();
+  if (errors.length) {
+    $("#selection-errors-title").textContent = `${errors.length} offer chưa xác nhận đổi trạng thái`;
+    $("#selection-errors-list").replaceChildren(...errors.map((message) => {
+      const item = document.createElement("li");
+      item.textContent = message;
+      return item;
+    }));
+    $("#selection-errors").hidden = false;
+    $("#selection-errors").open = true;
+  }
+  const remaining = targets.length - tried;
+  notice(`Đã ${action.toLowerCase()} ${done}/${targets.length} offer${remaining ? ` · ${remaining} chưa gửi` : ""}.`, errors.length > 0);
 }
 
 function selectOptions(select, options, value, placeholder = "Chọn…") {
@@ -324,17 +426,21 @@ function readSettings() {
 }
 
 async function refresh() {
+  if (loadingInventory || changingSelection || changingState.size) return;
   if (!connected) {
     renderInventory();
     return;
   }
+  loadingInventory = true;
   $("#refresh").disabled = true;
+  renderInventory();
   try {
     inventory = await api("/api/inventory");
-    renderInventory();
     notice(`Đã tải ${inventory.length} offer từ Eldorado.`);
   } finally {
+    loadingInventory = false;
     $("#refresh").disabled = false;
+    renderInventory();
   }
 }
 
@@ -387,6 +493,23 @@ document.querySelectorAll("[data-close]").forEach((button) => button.addEventLis
   () => $(`#${button.dataset.close}`).close()));
 $("#search").addEventListener("input", renderInventory);
 $("#filter").addEventListener("change", renderInventory);
+$("#select-visible").addEventListener("change", (event) => {
+  for (const offer of matchingOffers().filter(canSelect)) {
+    if (event.target.checked) selectedOffers.add(offer.id);
+    else selectedOffers.delete(offer.id);
+  }
+  for (const checkbox of document.querySelectorAll(".offer-checkbox")) {
+    checkbox.checked = selectedOffers.has(checkbox.dataset.offerId);
+  }
+  updateSelection();
+});
+$("#clear-selection").addEventListener("click", () => {
+  selectedOffers.clear();
+  for (const checkbox of document.querySelectorAll(".offer-checkbox")) checkbox.checked = false;
+  updateSelection();
+});
+$("#pause-selected").addEventListener("click", () => changeSelectedOffers("Paused"));
+$("#resume-selected").addEventListener("click", () => changeSelectedOffers("Active"));
 $("#refresh").addEventListener("click", () => refresh().catch((error) => notice(error.message, true)));
 $(".edit-section").addEventListener("toggle", openDetails);
 $("#item-type").addEventListener("change", () => {

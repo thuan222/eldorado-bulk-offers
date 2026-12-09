@@ -57,6 +57,13 @@ td small { display: block; color: var(--muted); margin-top: 3px; }
 .row-actions button { padding: 8px 10px; font-size: 14px; }
 .resume-offer { color: #87e7bd; }
 .pause-offer { color: var(--gold); }
+.selection-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 11px 17px; border-top: 1px solid var(--line); background: #20232c; }
+.selection-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.selection-actions button { padding: 7px 10px; font-size: 14px; }
+.check-cell { width: 46px; padding-inline: 13px; text-align: center; }
+.check-cell input { width: 17px; height: 17px; margin: 0; accent-color: var(--gold); }
+tr:has(.offer-checkbox:checked) { background: #23222a; }
+.selection-errors { border-top: 1px solid var(--line); color: #ffb3ac; padding: 12px 17px; }
 .empty-row { color: var(--muted); text-align: center; padding: 29px 18px; }
 .upload { padding: 20px; margin-bottom: 20px; }
 .upload form { display: flex; align-items: end; flex-wrap: wrap; gap: 11px; margin-top: 15px; }

@@ -41,7 +41,19 @@
             </select>
           </div>
         </div>
-        <div class="scroll"><table><thead><tr><th scope="col">Vật phẩm</th><th scope="col">Trạng thái</th><th scope="col">Giá / món</th><th scope="col">Tồn kho</th><th scope="col">Thao tác</th></tr></thead><tbody id="offers"></tbody></table></div>
+        <div class="selection-bar" id="selection-bar" hidden>
+          <span id="selection-count" aria-live="polite"></span>
+          <div class="selection-actions">
+            <button id="pause-selected" class="pause-offer" type="button">Tạm dừng đã chọn</button>
+            <button id="resume-selected" class="resume-offer" type="button">Bật bán đã chọn</button>
+            <button id="clear-selection" type="button">Bỏ chọn</button>
+          </div>
+        </div>
+        <div class="scroll"><table><thead><tr><th scope="col" class="check-cell"><input id="select-visible" type="checkbox" aria-label="Chọn tất cả offer đang hiển thị"></th><th scope="col">Vật phẩm</th><th scope="col">Trạng thái</th><th scope="col">Giá / món</th><th scope="col">Tồn kho</th><th scope="col">Thao tác</th></tr></thead><tbody id="offers"></tbody></table></div>
+        <details id="selection-errors" class="selection-errors" hidden>
+          <summary id="selection-errors-title"></summary>
+          <ul id="selection-errors-list"></ul>
+        </details>
       </section>
     </section>
     <section id="batch" hidden>
