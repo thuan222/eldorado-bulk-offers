@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eldorado · Quản lý kho</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script defer src="/dashboard.js"></script>
+</head>
+<body>
+  <aside class="rail">
+    <div class="brand"><span class="mark" aria-hidden="true">E</span><div><strong>Eldorado</strong><small>Quản lý kho</small></div></div>
+    <nav aria-label="Quản lý kho">
+      <button data-view="inventory" aria-current="page">Tồn kho</button>
+      <button data-view="batch">Đăng hàng loạt</button>
+    </nav>
+    <div class="rail-foot"><span class="light"></span><span id="connection">Chưa kết nối</span></div>
+  </aside>
+  <main>
+    <header class="top"><span>Steal a Brainrot <span class="divider">/</span> Items</span><button id="connect">Kết nối Seller API</button></header>
+    <section id="inventory">
+      <div class="heading">
+        <div><h1>Tồn kho vật phẩm</h1><p>Theo dõi số lượng và bổ sung hàng cho từng offer.</p></div>
+        <button id="refresh">Làm mới</button>
+      </div>
+      <div class="metrics">
+        <article><span>Tin đang bán</span><strong id="active">—</strong></article>
+        <article><span>Tồn có thể bán</span><strong id="stock">—</strong></article>
+        <article><span>Tin đã tạm dừng</span><strong id="paused">—</strong></article>
+      </div>
+      <section class="surface">
+        <div class="section-head">
+          <div><h2>Danh sách offer</h2><span id="count" class="muted"></span></div>
+          <div class="filters">
+            <input id="search" type="search" aria-label="Tìm vật phẩm" placeholder="Tìm vật phẩm…">
+            <select id="filter" aria-label="Trạng thái">
+              <option value="">Mọi trạng thái</option><option value="Active">Đang bán</option>
+              <option value="Paused">Tạm dừng</option><option value="Offline">Ngoại tuyến</option>
+              <option value="Closed">Đã đóng</option><option value="empty">Hết hàng</option>
+            </select>
+          </div>
+        </div>
+        <div class="scroll"><table><thead><tr><th scope="col">Vật phẩm</th><th scope="col">Trạng thái</th><th scope="col">Giá / món</th><th scope="col">Tồn kho</th><th scope="col">Thao tác</th></tr></thead><tbody id="offers"></tbody></table></div>
+      </section>
+    </section>
+    <section id="batch" hidden>
+      <div class="heading"><div><h1>Đăng hàng loạt</h1><p>Kiểm tra danh sách offer trước khi gửi lên Eldorado.</p></div></div>
+      <section class="surface upload">
+        <h2>Nhập file CSV</h2>
+        <p>Chọn CSV có hai cột <code>sku</code> và <code>payload_json</code>. Mỗi dòng chứa một offer.</p>
+        <form id="preview-form"><label>File offer<input id="file" type="file" accept=".csv,text/csv" required></label><button class="primary">Xem trước</button></form>
+      </section>
+      <section class="surface" id="preview" hidden>
+        <div class="section-head"><h2 id="preview-title">Xem trước</h2><button id="publish" class="primary">Đăng lên Eldorado</button></div>
+        <div class="scroll"><table><thead><tr><th scope="col">SKU</th><th scope="col">Offer</th><th scope="col">Giá / món</th><th scope="col">Số lượng</th><th scope="col">Kết quả</th></tr></thead><tbody id="preview-rows"></tbody></table></div>
+      </section>
+    </section>
+    <p id="notice" role="status" class="notice" hidden></p>
+  </main>
+  <dialog id="credentials">
+    <form id="connect-form">
+      <h2>Kết nối Eldorado</h2>
+      <p>Thông tin kết nối được giữ trong bộ nhớ của ứng dụng cục bộ.</p>
+      <label>Client ID<input name="clientId" required autocomplete="username"></label>
+      <label>Client Secret<input name="clientSecret" type="password" required autocomplete="off"></label>
+      <div class="actions"><button type="button" data-close="credentials">Hủy</button><button class="primary">Kết nối</button></div>
+    </form>
+  </dialog>
+  <dialog id="quantity">
+    <form id="quantity-form">
+      <h2>Cập nhật tồn kho</h2>
+      <p id="quantity-title"></p>
+      <label>Tồn kho mới<input id="quantity-value" type="number" min="0" max="2147483647" step="1" required></label>
+      <div class="actions"><button type="button" data-close="quantity">Hủy</button><button class="primary">Lưu số lượng</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

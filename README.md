@@ -28,3 +28,19 @@ The tool prompts for the Client ID and Client Secret. It can also read `ELDORADO
 Keep the journal with the CSV so successful rows can be skipped on later runs. If the outcome of a request is uncertain, check the offer in Eldorado before resubmitting it. Publishing writes to the live marketplace.
 
 References: [Seller API overview](https://support.eldorado.gg/en/articles/16127288-how-the-seller-api-works) and [Seller API Swagger](https://www.eldorado.gg/swagger/seller/index.html).
+
+## Web dashboard
+
+From the repo folder, use Python 3.10 or newer on Windows:
+
+```powershell
+python eldorado_web.py --open
+```
+
+The dashboard listens on http://127.0.0.1:8765. It shows sample data until you connect through **Kết nối Seller API**. Credentials are held in memory for the lifetime of the local process.
+
+- **Tồn kho** loads your Steal a Brainrot offers from Eldorado, with search and status filters.
+- **Chỉnh tồn** sets the total quantity for an existing offer. Refresh before editing if sales may have changed the quantity.
+- **Đăng hàng loạt** previews a prepared `sku,payload_json` CSV and submits it only after confirmation. The dashboard displays per-row results and records them in a local journal.
+
+The CSV described under Input still needs the appropriate Seller API JSON for mutation and income values before creating new offers.

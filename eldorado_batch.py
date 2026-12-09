@@ -23,11 +23,12 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def send(path, body, token=None):
+def send(path, body, token=None, *, method="POST"):
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if token:
         headers.update({"Authorization": f"Bearer {token}", "swagger": "Swager request"})
-    request = Request(BASE + path, data=encode(body), headers=headers, method="POST")
+    data = None if body is None else encode(body)
+    request = Request(BASE + path, data=data, headers=headers, method=method)
     with build_opener(NoRedirect()).open(request, timeout=30) as response:
         return response.status, json.load(response)
 
@@ -39,10 +40,15 @@ def encode(value):
 
 
 def read_batch(path):
+    with path.open(encoding="utf-8-sig", newline="") as source:
+        return parse_batch(source)
+
+
+def parse_batch(source):
     csv.field_size_limit(2_000_000)
     offers = {}
     fingerprints = set()
-    with path.open(encoding="utf-8-sig", newline="") as source:
+    if source:
         rows = csv.DictReader(source, strict=True)
         if not rows.fieldnames or sorted(rows.fieldnames) != ["payload_json", "sku"]:
             raise ValueError("CSV must have exactly these headers: sku,payload_json")
@@ -87,15 +93,17 @@ def read_batch(path):
     return offers
 
 
-def record(file, sku, digest, status, **extra):
+def record(file, sku, digest, status, report, **extra):
     line = {"sku": sku, "sha256": digest, "status": status, **extra}
     file.write(json.dumps(line, ensure_ascii=False) + "\n")
     file.flush()
     os.fsync(file.fileno())
     print(f"{sku}: {status}", flush=True)
+    if report:
+        report(line)
 
 
-def publish(offers, journal, limit):
+def publish(offers, journal, limit, *, credentials=None, report=None):
     from msvcrt import LK_NBLCK, locking
 
     with journal.open("a+", encoding="utf-8", newline="\n") as log:
@@ -118,12 +126,17 @@ def publish(offers, journal, limit):
                 if event["sha256"] != digest:
                     raise ValueError(f"{sku}: previously published SKU has different data")
                 print(f"{sku}: skipped (already created)")
+                if report:
+                    report({**event, "status": "skipped"})
                 continue
             pending.append((sku, payload, digest))
         if not pending:
             return
-        client_id = os.environ.get("ELDORADO_CLIENT_ID") or input("Client ID: ").strip()
-        secret = os.environ.get("ELDORADO_CLIENT_SECRET") or getpass.getpass("Client secret: ")
+        if credentials is None:
+            client_id = os.environ.get("ELDORADO_CLIENT_ID") or input("Client ID: ").strip()
+            secret = os.environ.get("ELDORADO_CLIENT_SECRET") or getpass.getpass("Client secret: ")
+        else:
+            client_id, secret = credentials
         token = None
         deadline = 0
         for sku, payload, digest in pending[:limit]:
@@ -131,21 +144,21 @@ def publish(offers, journal, limit):
                 _, credentials = send(TOKEN, {"clientId": client_id, "clientSecret": secret})
                 token = credentials["accessToken"]
                 deadline = time.monotonic() + max(0, int(credentials["expiresIn"]) - 30)
-            record(log, sku, digest, "sending")
+            record(log, sku, digest, "sending", report)
             try:
                 status, result = send(OFFERS, payload, token)
                 if status != 201 or not result.get("id"):
                     raise ValueError("response did not confirm the new offer ID")
             except HTTPError as error:
                 if error.code in {400, 401, 403, 404, 405, 409, 413, 415, 422, 429}:
-                    record(log, sku, digest, "rejected", http=error.code)
+                    record(log, sku, digest, "rejected", report, http=error.code)
                     raise ValueError(f"{sku}: HTTP {error.code}; batch stopped") from error
-                record(log, sku, digest, "uncertain", http=error.code)
+                record(log, sku, digest, "uncertain", report, http=error.code)
                 raise ValueError(f"{sku}: HTTP {error.code}; verify in Eldorado") from error
             except (OSError, ValueError, AttributeError) as error:
-                record(log, sku, digest, "uncertain")
+                record(log, sku, digest, "uncertain", report)
                 raise ValueError(f"{sku}: creation unconfirmed; verify in Eldorado") from error
-            record(log, sku, digest, "created", offer_id=result["id"])
+            record(log, sku, digest, "created", report, offer_id=result["id"])
             time.sleep(1)
 
 
