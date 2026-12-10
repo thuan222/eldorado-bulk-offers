@@ -1,0 +1,9 @@
+{
+  "name": "eldorado-orders",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-10",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": { "DASHBOARD_ORIGIN": "https://thuan222.github.io" }
+}

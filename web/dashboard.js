@@ -122,7 +122,7 @@ function setConnected(value) {
   $("#connect").textContent = value ? "Đổi kết nối" : "Kết nối Seller API";
   $("#settings-connect").hidden = pagesMode;
   $("#settings-connect").textContent = $("#connect").textContent;
-  $("#settings-connection").textContent = pagesMode ? "Bản GitHub Pages dùng dữ liệu mẫu." :
+  $("#settings-connection").textContent = pagesMode ? "Mở Đơn hàng để kết nối Seller API qua Worker." :
     value ? "Đã kết nối Eldorado trong phiên này." : "Chưa kết nối Eldorado.";
   updatePublishButton();
   document.dispatchEvent(new CustomEvent("seller-connection"));

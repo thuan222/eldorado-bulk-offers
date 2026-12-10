@@ -53,7 +53,7 @@
   </aside>
   <main>
     <header class="top"><span>Steal a Brainrot <span class="divider">/</span> Items</span><button id="connect">Kết nối Seller API</button></header>
-    <p id="hosting-note" class="hosting-note" hidden>Bản xem thử trên GitHub Pages. Dữ liệu là mẫu và các thao tác chỉ chạy trong trình duyệt.</p>
+    <p id="hosting-note" class="hosting-note" hidden>Trên GitHub Pages, mục Đơn hàng hỗ trợ kết nối Seller API. Các mục khác dùng dữ liệu mẫu hoặc xem trước.</p>
     <section id="overview" hidden>
       <div class="heading"><div><h1>Tổng quan bán hàng</h1><p id="overview-caption">30 ngày gần nhất theo ngày tạo đơn · giờ Việt Nam</p></div><button id="refresh-overview" type="button">Làm mới</button></div>
       <p id="overview-status" role="status" hidden></p>
@@ -150,7 +150,11 @@
     <section id="sales" hidden>
       <div class="heading">
         <div><h1>Đơn bán</h1><p id="sales-caption">Theo dõi đơn gần đây và lịch sử bán hàng.</p></div>
-        <button id="refresh-sales" type="button">Làm mới</button>
+        <div class="row-actions">
+          <button id="connect-sales" type="button" hidden>Kết nối đơn hàng</button>
+          <button id="disconnect-sales" type="button" hidden>Ngắt kết nối</button>
+          <button id="refresh-sales" type="button">Làm mới</button>
+        </div>
       </div>
       <section class="surface">
         <form id="sales-filter" class="section-head">
@@ -210,6 +214,16 @@
     </section>
     <p id="notice" role="status" class="notice" hidden></p>
   </main>
+  <dialog id="sales-credentials" aria-labelledby="sales-credentials-title">
+    <form id="sales-connect-form">
+      <h2 id="sales-credentials-title">Kết nối đơn hàng thật</h2>
+      <p>Nhập địa chỉ Worker của bạn và mã truy cập đã đặt khi triển khai. <a href="https://github.com/thuan222/eldorado-bulk-offers/tree/main/orders-worker" target="_blank" rel="noopener noreferrer">Hướng dẫn cài Worker</a></p>
+      <label>Địa chỉ Worker<input name="endpoint" type="url" placeholder="https://eldorado-orders.ten-ban.workers.dev" required></label>
+      <label>Mã truy cập Worker<input name="key" type="password" autocomplete="off" required></label>
+      <p id="sales-connect-status" role="status"></p>
+      <div class="actions"><button type="button" data-close="sales-credentials">Đóng</button><button class="primary">Kết nối</button></div>
+    </form>
+  </dialog>
   <dialog id="order-detail" aria-labelledby="order-heading">
     <h2 id="order-heading">Chi tiết đơn</h2>
     <p id="order-id"></p>

@@ -24,6 +24,25 @@ let salesVersion = 0;
 let orderVersion = 0;
 let overviewVersion = 0;
 let viewedOrder;
+let ordersConnection;
+
+async function requestHostedOrders(connection, path, params) {
+  const url = new URL(path, connection.origin);
+  if (params) url.search = params.toString();
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: {Authorization: `Bearer ${connection.key}`},
+      cache: "no-store", credentials: "omit", redirect: "error",
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch {
+    throw new Error("Không liên hệ được Worker. Kiểm tra địa chỉ và trạng thái triển khai.");
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) throw new Error(data?.error || `Worker trả về phản hồi không hợp lệ (HTTP ${response.status}).`);
+  return data;
+}
 
 function formatMoney(value) {
   return value?.currency && value.amount != null ?
@@ -73,6 +92,8 @@ function renderSales() {
 
 async function loadSales(append = false) {
   const version = ++salesVersion;
+  const source = ordersConnection;
+  const live = connected || Boolean(source);
   const params = new URLSearchParams(new FormData($("#sales-filter")));
   const filter = params.toString();
   const continuePaging = append && loadedFilter === filter && salesNext;
@@ -86,7 +107,9 @@ async function loadSales(append = false) {
   }
   try {
     let data;
-    if (connected) {
+    if (source) {
+      data = await requestHostedOrders(source, "/orders", params);
+    } else if (connected) {
       data = await api(`/api/sales?${params}`);
     } else {
       const needle = (params.get("query") || "").toLocaleLowerCase().trim();
@@ -105,7 +128,7 @@ async function loadSales(append = false) {
     salesNext = data.next;
     loadedFilter = filter;
     renderSales();
-    $("#sales-status").textContent = `${number.format(salesRows.length)} đơn đã tải${connected ? "" : " · Dữ liệu mẫu"}`;
+    $("#sales-status").textContent = `${number.format(salesRows.length)} đơn đã tải · ${live ? "Seller API" : "Dữ liệu mẫu"}`;
   } catch (error) {
     if (version === salesVersion) $("#sales-status").textContent = error.message;
   } finally {
@@ -148,8 +171,8 @@ function fillOrder(order, reasons) {
     return line;
   }));
   const link = $("#open-eldorado-order");
-  link.hidden = !connected;
-  if (connected) link.href = `https://www.eldorado.gg/order/${encodeURIComponent(order.id)}`;
+  link.hidden = !connected && !ordersConnection;
+  if (!link.hidden) link.href = `https://www.eldorado.gg/order/${encodeURIComponent(order.id)}`;
   const canUpdate = connected && order.state === "Paid" && !order.historical;
   $("#mark-delivered").hidden = !canUpdate;
   $("#show-cancel").hidden = !canUpdate;
@@ -162,12 +185,15 @@ function fillOrder(order, reasons) {
 async function openOrder(row) {
   const version = ++orderVersion;
   const dialog = $("#order-detail");
-  $("#order-detail-status").textContent = connected ? "Đang tải chi tiết…" : "Dữ liệu mẫu";
+  const source = ordersConnection;
+  const live = connected || Boolean(source);
+  $("#order-detail-status").textContent = live ? "Đang tải chi tiết…" : "Dữ liệu mẫu";
   fillOrder({...row, historical: true});
   dialog.showModal();
-  if (!connected) return;
+  if (!live) return;
   try {
-    const detail = await api(`/api/sales/order?id=${encodeURIComponent(row.id)}`);
+    const detail = source ? await requestHostedOrders(source, `/orders/${encodeURIComponent(row.id)}`) :
+      await api(`/api/sales/order?id=${encodeURIComponent(row.id)}`);
     if (version !== orderVersion || !dialog.open) return;
     fillOrder(detail.order, detail.reasons);
     $("#order-detail-status").textContent = "";
@@ -264,8 +290,58 @@ function updateInvoiceUI() {
 }
 
 $("#sales-filter").addEventListener("submit", (event) => { event.preventDefault(); void loadSales(); });
+$("#sales-filter").elements.state.addEventListener("change", () => loadSales());
 $("#refresh-sales").addEventListener("click", () => loadSales());
 $("#more-sales").addEventListener("click", () => loadSales(true));
+if (pagesMode) {
+  const dialog = $("#sales-credentials");
+  const form = $("#sales-connect-form");
+  const submit = form.querySelector(".primary");
+  const status = $("#sales-connect-status");
+  const connect = $("#connect-sales");
+  const disconnect = $("#disconnect-sales");
+  connect.hidden = false;
+  connect.addEventListener("click", () => {
+    status.textContent = "";
+    dialog.showModal();
+  });
+  dialog.addEventListener("close", () => form.elements.key.value = "");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const endpoint = new URL(form.elements.endpoint.value.trim());
+    if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password ||
+        endpoint.pathname !== "/" || endpoint.search || endpoint.hash) {
+      status.textContent = "Nhập địa chỉ HTTPS gốc của Worker.";
+      return;
+    }
+    const candidate = {origin:endpoint.origin, key:form.elements.key.value.trim()};
+    submit.disabled = true;
+    status.textContent = "Đang kiểm tra kết nối…";
+    try {
+      await requestHostedOrders(candidate, "/connection");
+      if (!dialog.open) return;
+      ordersConnection = candidate;
+      connect.textContent = "Đổi kết nối";
+      disconnect.hidden = false;
+      dialog.close();
+      await loadSales();
+    } catch (error) {
+      if (dialog.open) status.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  disconnect.addEventListener("click", () => {
+    ordersConnection = undefined;
+    orderVersion++;
+    viewedOrder = undefined;
+    $("#order-detail").close();
+    connect.textContent = "Kết nối đơn hàng";
+    disconnect.hidden = true;
+    form.reset();
+    void loadSales();
+  });
+}
 $("#refresh-overview").addEventListener("click", loadOverview);
 $("#mark-delivered").addEventListener("click", () => submitOrder("deliver"));
 $("#show-cancel").addEventListener("click", () => { $("#cancel-order").hidden = false; });
