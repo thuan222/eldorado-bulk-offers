@@ -120,6 +120,10 @@ function setConnected(value) {
   $("#connection").textContent = value ? "Đã kết nối Eldorado" : "Chưa kết nối";
   $(".rail-foot").classList.toggle("connected", value);
   $("#connect").textContent = value ? "Đổi kết nối" : "Kết nối Seller API";
+  $("#settings-connect").hidden = pagesMode;
+  $("#settings-connect").textContent = $("#connect").textContent;
+  $("#settings-connection").textContent = pagesMode ? "Bản GitHub Pages dùng dữ liệu mẫu." :
+    value ? "Đã kết nối Eldorado trong phiên này." : "Chưa kết nối Eldorado.";
   updatePublishButton();
   document.dispatchEvent(new CustomEvent("seller-connection"));
 }
@@ -711,12 +715,43 @@ async function followBatch() {
 }
 
 document.querySelectorAll("[data-view]").forEach((tab) => tab.addEventListener("click", () => {
+  const previous = document.querySelector("[data-view][aria-current]")?.dataset.view;
   document.querySelectorAll("[data-view]").forEach((other) => other.removeAttribute("aria-current"));
   tab.setAttribute("aria-current", "page");
-  for (const id of ["overview", "inventory", "batch", "sales", "finance"]) $(`#${id}`).hidden = id !== tab.dataset.view;
+  const panel = tab.dataset.panel || tab.dataset.view;
+  for (const id of ["overview", "inventory", "batch", "sales", "finance", "messages", "templates", "settings"]) $(`#${id}`).hidden = id !== panel;
+  if (panel === "sales") {
+    const history = tab.dataset.view === "history";
+    if (history || previous === "history") $("#sales-filter").elements.group.value = history ? "Historical" : "Regular";
+    $("#sales h1").textContent = history ? "Lịch sử đơn hàng" : "Đơn hàng bán";
+  }
   notice("");
-  document.dispatchEvent(new CustomEvent("seller-view", {detail:tab.dataset.view}));
+  document.dispatchEvent(new CustomEvent("seller-view", {detail:panel}));
 }));
+$("#settings-connect").addEventListener("click", () => {
+  if (!pagesMode && !$("#connect").disabled) $("#connect").click();
+});
+const templateKey = "eldorado-message-template";
+try { $("#message-template").value = localStorage.getItem(templateKey) || ""; } catch {}
+$("#save-template").addEventListener("click", () => {
+  try {
+    localStorage.setItem(templateKey, $("#message-template").value);
+    notice("Đã lưu mẫu trên trình duyệt.");
+  } catch {
+    notice("Trình duyệt chưa cho phép lưu mẫu.", true);
+  }
+});
+$("#copy-template").addEventListener("click", async () => {
+  const input = $("#message-template");
+  if (!input.value.trim()) return notice("Nhập nội dung mẫu trước.", true);
+  try {
+    await navigator.clipboard.writeText(input.value);
+    notice("Đã sao chép mẫu tin nhắn.");
+  } catch {
+    input.select();
+    notice("Nội dung đã được chọn. Bấm Ctrl+C để sao chép.");
+  }
+});
 document.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click",
   () => $(`#${button.dataset.close}`).close()));
 $("#search").addEventListener("input", renderInventory);

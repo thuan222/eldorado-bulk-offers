@@ -12,11 +12,15 @@
   <aside class="rail">
     <div class="brand"><span class="mark" aria-hidden="true">E</span><div><strong>Eldorado</strong><small>Quản lý kho</small></div></div>
     <nav aria-label="Quản lý kho">
-      <button data-view="overview">Tổng quan</button>
-      <button data-view="inventory" aria-current="page">Tồn kho</button>
-      <button data-view="batch">Đăng hàng</button>
-      <button data-view="sales">Đơn bán</button>
-      <button data-view="finance">Hóa đơn</button>
+      <button data-view="overview"><span aria-hidden="true">⊞</span>Tổng quan</button>
+      <button data-view="batch"><span aria-hidden="true">⊕</span>Đăng hàng</button>
+      <button data-view="inventory" aria-current="page"><span aria-hidden="true">◇</span>Offer đã có</button>
+      <button data-view="sales"><span aria-hidden="true">▤</span>Đơn hàng</button>
+      <button data-view="messages"><span aria-hidden="true">▱</span>Tin nhắn</button>
+      <button data-view="finance"><span aria-hidden="true">▭</span>Tài chính</button>
+      <button data-view="templates"><span aria-hidden="true">≡</span>Auto Message</button>
+      <button data-view="history" data-panel="sales"><span aria-hidden="true">↶</span>Lịch sử</button>
+      <button data-view="settings"><span aria-hidden="true">⚙</span>Cài đặt</button>
     </nav>
     <div class="rail-foot"><span class="light"></span><span id="connection">Chưa kết nối</span></div>
   </aside>
@@ -152,6 +156,30 @@
         <h2>Ví Eldorado</h2><p>Xem số dư, giao dịch ví và rút tiền trên Eldorado.</p>
         <p><a href="https://www.eldorado.gg/dashboard/wallet" target="_blank" rel="noopener noreferrer">Mở ví Eldorado</a></p>
       </section>
+    </section>
+    <section id="messages" hidden>
+      <div class="heading"><div><h1>Tin nhắn</h1><p>Mở hộp thư Eldorado để đọc và trả lời khách.</p></div></div>
+      <div class="surface upload"><a href="https://www.eldorado.gg/dashboard/messages" target="_blank" rel="noopener noreferrer">Mở hộp thư Eldorado</a></div>
+    </section>
+    <section id="templates" hidden>
+      <div class="heading"><div><h1>Auto Message</h1><p>Soạn mẫu ở đây rồi sao chép để dùng khi trả lời khách.</p></div></div>
+      <section class="surface upload">
+        <label>Mẫu tin nhắn<textarea id="message-template" rows="6" maxlength="2000"></textarea></label>
+        <div class="row-actions template-actions">
+          <button type="button" id="save-template">Lưu mẫu trên trình duyệt</button>
+          <button type="button" id="copy-template">Sao chép</button>
+        </div>
+      </section>
+    </section>
+    <section id="settings" hidden>
+      <div class="heading"><div><h1>Cài đặt</h1><p>Thông tin kết nối cửa hàng Eldorado.</p></div></div>
+      <div class="surface upload">
+        <h2>Seller API</h2><p id="settings-connection"></p>
+        <div class="template-actions">
+          <button type="button" id="settings-connect">Kết nối Seller API</button>
+          <a href="https://www.eldorado.gg/dashboard/settings" target="_blank" rel="noopener noreferrer">Cài đặt tài khoản trên Eldorado</a>
+        </div>
+      </div>
     </section>
     <p id="notice" role="status" class="notice" hidden></p>
   </main>
