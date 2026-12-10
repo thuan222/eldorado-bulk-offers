@@ -66,6 +66,13 @@ tr:has(.offer-checkbox:checked) { background: #23222a; }
 .selection-errors { border-top: 1px solid var(--line); color: #ffb3ac; padding: 12px 17px; }
 .empty-row { color: var(--muted); text-align: center; padding: 29px 18px; }
 .upload { padding: 20px; margin-bottom: 20px; }
+.listing-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; }
+.listing-modes [aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
+.upload .listing-form { display: block; }
+.listing-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.listing-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 13px; }
+.listing-grid :is(input,select), .listing-full textarea { width: 100%; min-width: 0; }
+.listing-full, .listing-form .primary { margin-top: 14px; }
 .preview-photo-note { margin: 0; padding: 11px 18px; border-top: 1px solid var(--line); color: var(--gold); }
 .sales-metrics { grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); }
 .activity { padding: 18px 20px; }

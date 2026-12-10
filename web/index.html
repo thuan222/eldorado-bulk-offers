@@ -14,7 +14,7 @@
     <nav aria-label="Quản lý kho">
       <button data-view="overview">Tổng quan</button>
       <button data-view="inventory" aria-current="page">Tồn kho</button>
-      <button data-view="batch">Đăng hàng loạt</button>
+      <button data-view="batch">Đăng hàng</button>
       <button data-view="sales">Đơn bán</button>
       <button data-view="finance">Hóa đơn</button>
     </nav>
@@ -72,8 +72,36 @@
       </section>
     </section>
     <section id="batch" hidden>
-      <div class="heading"><div><h1>Đăng hàng loạt</h1><p>Kiểm tra danh sách offer trước khi gửi lên Eldorado.</p></div></div>
-      <section class="surface upload">
+      <div class="heading"><div><h1>Đăng hàng</h1><p>Tạo offer Steal a Brainrot hoặc nhập nhiều offer từ CSV.</p></div></div>
+      <div class="listing-modes" aria-label="Cách đăng hàng">
+        <button type="button" data-listing-mode="single" aria-pressed="true">Tạo offer</button>
+        <button type="button" data-listing-mode="csv" aria-pressed="false">Đăng hàng loạt · CSV</button>
+      </div>
+      <section class="surface upload" id="listing-single">
+        <h2>Tạo offer</h2>
+        <p id="new-offer-status" role="status"></p>
+        <form id="new-offer-form" class="listing-form">
+          <fieldset id="new-offer-fields" disabled>
+            <div class="listing-grid">
+              <label>Loại vật phẩm<select name="type" required></select></label>
+              <label>Độ hiếm / nhóm<select name="rarity" required></select></label>
+              <label>Tên vật phẩm<select name="item" required></select></label>
+              <label>Mutation<select name="mutation" required></select></label>
+              <label>Khoảng M/s<select name="range" required></select></label>
+              <label>Giá trị chính xác <span id="new-income-unit"></span><input name="income" type="number" min="0" step="0.01" required></label>
+              <label>Giá USD / món<input name="price" type="number" min="0.01" step="0.01" required></label>
+              <label>Số lượng<input name="quantity" type="number" min="1" max="2147483647" step="1" value="1" required></label>
+              <label>Thời gian giao trong game<select name="delivery" required></select></label>
+              <label>Tiêu đề <span class="muted">(tùy chọn)</span><input name="title" maxlength="160" placeholder="Tự điền từ thông tin vật phẩm"></label>
+            </div>
+            <label class="listing-full">Mô tả <span class="muted">(tùy chọn)</span><textarea name="description" maxlength="2000" rows="3"></textarea></label>
+            <label class="listing-full">Ảnh chính<input name="photo" type="file" accept=".jpg,.jpeg,.png,.heic,image/jpeg,image/png,image/heic" required></label>
+            <p id="new-photo-name" class="muted">JPEG, PNG hoặc HEIC · tối đa 10 MB</p>
+            <button type="submit" class="primary">Xem trước offer</button>
+          </fieldset>
+        </form>
+      </section>
+      <section class="surface upload" id="listing-csv" hidden>
         <h2>Nhập file CSV</h2>
         <p>Chọn CSV có hai cột <code>sku</code> và <code>payload_json</code>. Mỗi dòng chứa một offer.</p>
         <p id="pages-upload-note" hidden>Bản này hỗ trợ xem trước CSV. Đăng offer cần máy chủ kết nối Seller API.</p>

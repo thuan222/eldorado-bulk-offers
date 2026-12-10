@@ -125,7 +125,7 @@ function setConnected(value) {
 }
 
 function updatePublishButton() {
-  const missing = staged.filter((offer) => !offer.photoReady && !uploadedPhotos.has(offer.sku)).length;
+  const missing = staged.filter((offer) => !offer.photoReady && !uploadedPhotos.has(offer.sku) && !selectedPhotos.has(offer.sku)).length;
   const pending = selectedPhotos.size;
   $("#publish").disabled = !connected || !staged.length || running || uploadingPhotos || missing > 0 || pending > 0;
   const upload = $("#upload-photos");
@@ -135,7 +135,7 @@ function updatePublishButton() {
   const photoNote = $("#preview-photo-note");
   photoNote.hidden = !missing && !pending;
   photoNote.textContent = pagesMode ?
-    `${missing} offer thiếu ảnh chính. Dùng dashboard cục bộ để tải ảnh.` :
+    (pending ? "Ảnh đã chọn ở lại trên máy bạn trong bản xem thử." : `${missing} offer thiếu ảnh chính. Dùng dashboard cục bộ để tải ảnh.`) :
     `${missing ? `${missing} offer chưa có ảnh trên Eldorado. ` : ""}Chọn ảnh cho từng dòng rồi bấm Tải ảnh đã chọn.`;
 }
 
@@ -419,20 +419,126 @@ function selectOptions(select, options, value, placeholder = "Chọn…") {
   select.value = value;
 }
 
-function fillItemChoices(itemId) {
+function fillItemChoices(itemId, fields = [$("#item-type"), $("#item-rarity"), $("#item-name")]) {
   const item = offerCatalog.items.find((row) => row.id === itemId);
-  const type = $("#item-type");
-  const rarity = $("#item-rarity");
-  const names = $("#item-name");
+  const [type, rarity, names] = fields;
   const labels = (list) => [...new Set(list.filter(Boolean))].map((name) => ({id:name, name}));
   const selectedType = item?.path[0] || type.value;
   const selectedRarity = item?.path[1] || rarity.value;
   const categories = offerCatalog.items.filter((row) => row.path[0] === selectedType);
-  const matches = categories.filter((row) => row.path[1] === selectedRarity);
+  const matches = categories.filter((row) => (row.path[1] || "") === selectedRarity);
   selectOptions(type, labels(offerCatalog.items.map((row) => row.path[0])), selectedType);
   selectOptions(rarity, labels(categories.map((row) => row.path[1])), selectedRarity);
+  if (rarity === newFields.rarity) rarity.required = categories.some((row) => row.path[1]);
   selectOptions(names, matches.map((row) => ({id:row.id, name:row.path.at(-1)})), itemId || "");
 }
+
+const newOfferForm = $("#new-offer-form");
+const newFields = newOfferForm.elements;
+const newItemFields = ["type", "rarity", "item"].map((name) => newFields.namedItem(name));
+let newOfferCatalogReady = false;
+let loadingNewCatalog = false;
+
+async function loadNewOfferCatalog() {
+  if (newOfferCatalogReady || loadingNewCatalog) return;
+  loadingNewCatalog = true;
+  const status = $("#new-offer-status");
+  status.textContent = "Đang tải danh mục…";
+  try {
+    offerCatalog ||= await api("/api/offer-catalog");
+    fillItemChoices("", newItemFields);
+    selectOptions(newFields.mutation, offerCatalog.mutation, "none");
+    selectOptions(newFields.range, offerCatalog.incomeRange, "");
+    selectOptions(newFields.delivery, Object.entries(offerCatalog.delivery).map(([id,name]) => ({id,name})), "Minute20");
+    $("#new-offer-fields").disabled = false;
+    newOfferCatalogReady = true;
+    status.textContent = "";
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    loadingNewCatalog = false;
+  }
+}
+
+function makeOfferDraft() {
+  const item = offerCatalog.items.find((entry) => entry.id === newItemFields[2].value);
+  const range = offerCatalog.incomeRange.find((entry) => entry.id === newFields.range.value);
+  const mutation = offerCatalog.mutation.find((entry) => entry.id === newFields.mutation.value);
+  if (!item || !range || !mutation) throw new Error("Chọn vật phẩm, khoảng M/s và Mutation.");
+  const value = newFields.income.valueAsNumber;
+  const bounds = range.name.match(/^([\d.]+)(?:-([\d.]+)|\+) ([KMB]\/s)$/);
+  const unit = bounds?.[3] || "";
+  const factor = {"K/s":1000, "M/s":1e6, "B/s":1e9}[unit] || 1;
+  const income = Math.round(value * factor);
+  const valid = range.name === "0" ? value === 0 :
+    bounds && value >= Number(bounds[1]) && (!bounds[2] || value <= Number(bounds[2]));
+  if (!valid || income > offerCatalog.incomeMax) throw new Error("Giá trị M/s phải nằm trong khoảng đã chọn.");
+  const file = newFields.photo.files[0];
+  if (!file?.size || file.size > 10 * 1024 * 1024 || !/\.(?:jpe?g|png|heic)$/i.test(file.name)) {
+    throw new Error("Chọn ảnh JPEG, PNG hoặc HEIC có dung lượng tối đa 10 MB.");
+  }
+  const title = newFields.title.value.trim() ||
+    `${item.path.at(-1)} ${mutation.id === "none" ? "" : mutation.name + " "}${value}${unit}`.slice(0,160);
+  const payload = {
+    augmentedGame:{gameId:"259", category:"CustomItem", tradeEnvironmentId:item.id, offerAttributes:[
+      {id:"steal-a-brainrot-ms",type:"Select",values:[range.id]},
+      {id:"steal-a-brainrot-mutations",type:"Select",values:[mutation.id]},
+      {id:"steal-a-brainrot-ms-numeric",type:"Numeric",value:income},
+    ]},
+    details:{offerTitle:title,description:newFields.description.value,guaranteedDeliveryTime:newFields.delivery.value,
+      pricing:{quantity:newFields.quantity.valueAsNumber,minQuantity:1,
+        pricePerUnit:{amount:newFields.price.valueAsNumber,currency:"USD"}}},
+  };
+  const sku = `sab-${crypto.randomUUID()}`;
+  const csv = `sku,payload_json\r\n${sku},"${JSON.stringify(payload).replaceAll('"','""')}"\r\n`;
+  return {sku, csv, file};
+}
+
+for (const mode of document.querySelectorAll("[data-listing-mode]")) {
+  mode.addEventListener("click", () => {
+    const single = mode.dataset.listingMode === "single";
+    for (const button of document.querySelectorAll("[data-listing-mode]")) button.setAttribute("aria-pressed", button === mode);
+    $("#listing-single").hidden = !single;
+    $("#listing-csv").hidden = single;
+    if (single) void loadNewOfferCatalog();
+  });
+}
+document.addEventListener("seller-view", ({detail}) => {
+  if (detail === "batch" && !$("#listing-single").hidden) void loadNewOfferCatalog();
+});
+newFields.type.addEventListener("change", () => {
+  newFields.rarity.value = "";
+  fillItemChoices("", newItemFields);
+});
+newFields.rarity.addEventListener("change", () => fillItemChoices("", newItemFields));
+newFields.range.addEventListener("change", () => {
+  const unit = newFields.range.selectedOptions[0]?.text.match(/[KMB]\/s$/)?.[0];
+  $("#new-income-unit").textContent = unit ? `(${unit})` : "";
+});
+newFields.photo.addEventListener("change", () => {
+  $("#new-photo-name").textContent = newFields.photo.files[0]?.name || "JPEG, PNG hoặc HEIC · tối đa 10 MB";
+});
+newOfferForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (running || uploadingPhotos) return notice("Đợi thao tác đang chạy hoàn tất.");
+  const submit = newOfferForm.querySelector("button[type=submit]");
+  submit.disabled = true;
+  try {
+    const {sku,csv,file} = makeOfferDraft();
+    const rows = await api("/api/preview", {csv});
+    clearPhotos();
+    events.clear();
+    selectedPhotos.set(sku,file);
+    staged = rows;
+    csvText = csv;
+    renderPreview();
+    $("#preview").scrollIntoView({block:"nearest"});
+  } catch (error) {
+    notice(error.message,true);
+  } finally {
+    submit.disabled = false;
+  }
+});
 
 function syncIncomeUnit() {
   const label = $("#item-range").selectedOptions[0]?.text || "";
