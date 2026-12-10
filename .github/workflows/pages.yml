@@ -25,7 +25,7 @@ jobs:
       - uses: actions/configure-pages@v5
       - name: Version dashboard assets
         run: |
-          sed -i "s|\./dashboard.css|./dashboard.css?v=${GITHUB_SHA}|; s|\./dashboard.js|./dashboard.js?v=${GITHUB_SHA}|" web/index.html
+          sed -i "s|\./dashboard.css|./dashboard.css?v=${GITHUB_SHA}|; s|\./dashboard.js|./dashboard.js?v=${GITHUB_SHA}|; s|\./sales.js|./sales.js?v=${GITHUB_SHA}|" web/index.html
       - uses: actions/upload-pages-artifact@v4
         with:
           path: web

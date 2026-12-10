@@ -57,3 +57,14 @@ To pause or resume several offers, select their checkboxes and use **Tạm dừn
 Steal a Brainrot offers require an image in Eldorado's listing form. A preview now flags rows without a main image. Include Eldorado-hosted image references in `details.mainOfferImage` before publishing. The Seller API guide excludes photo uploads. Rejected rows display the details returned by Eldorado when available.
 
 In the local dashboard, preview the CSV and use each row's **Ảnh chính** picker to assign a JPEG, PNG or HEIC up to 10 MB. Click **Tải ảnh đã chọn** to send the files using the marketplace form's upload route. If Eldorado accepts the connected Seller API token for that route, the resulting image references are attached to the matching SKU at publish time. Eldorado does not document image uploads as a Seller API capability, so a permission rejection must be handled on the Eldorado website.
+
+## Eldorado Desk for Windows
+
+Open the standalone Eldorado Desk executable, or run the source version with Python 3.10+ and Microsoft Edge WebView2:
+
+```powershell
+python -m pip install pywebview
+python eldorado_desktop.py
+```
+
+The Windows window starts its own server on a local loopback address. It uses the same offer and CSV controls as the browser dashboard, plus seller orders, 30-day statistics, and invoice requests. Credentials are held in memory for the running app. The wallet link opens Eldorado for balance and withdrawals. Real orders are changed only when a seller submits a confirmed action from an authenticated session.

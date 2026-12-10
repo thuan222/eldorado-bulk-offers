@@ -121,6 +121,7 @@ function setConnected(value) {
   $(".rail-foot").classList.toggle("connected", value);
   $("#connect").textContent = value ? "Đổi kết nối" : "Kết nối Seller API";
   updatePublishButton();
+  document.dispatchEvent(new CustomEvent("seller-connection"));
 }
 
 function updatePublishButton() {
@@ -606,8 +607,9 @@ async function followBatch() {
 document.querySelectorAll("[data-view]").forEach((tab) => tab.addEventListener("click", () => {
   document.querySelectorAll("[data-view]").forEach((other) => other.removeAttribute("aria-current"));
   tab.setAttribute("aria-current", "page");
-  for (const id of ["inventory", "batch"]) $(`#${id}`).hidden = id !== tab.dataset.view;
+  for (const id of ["overview", "inventory", "batch", "sales", "finance"]) $(`#${id}`).hidden = id !== tab.dataset.view;
   notice("");
+  document.dispatchEvent(new CustomEvent("seller-view", {detail:tab.dataset.view}));
 }));
 document.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click",
   () => $(`#${button.dataset.close}`).close()));

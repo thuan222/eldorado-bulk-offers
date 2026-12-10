@@ -8,14 +8,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 from pathlib import Path
+import sys
 from threading import Lock, Thread
 import time
 from urllib.error import HTTPError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import UUID
 import webbrowser
 
-from eldorado_batch import OFFERS, TOKEN, encode, has_offer_photo, parse_batch, publish, send
+from eldorado_batch import OFFERS, TOKEN, encode, has_offer_photo, parse_batch, publish, seller_error_message, send
+from eldorado_orders import REASONS, invoice_file, order_detail, order_page, summarize_orders, update_order
 from eldorado_photos import IMAGE_FIELDS, MAX_IMAGE_SIZE, upload_offer_photo
 from sab_details import (AUTOMATED, catalog_view, merge_attributes, serialize_attributes,
                          settings_for, validate_settings)
@@ -26,6 +28,7 @@ ASSETS = {
     "/": ("index.html", "text/html"),
     "/dashboard.css": ("dashboard.css", "text/css"),
     "/dashboard.js": ("dashboard.js", "text/javascript"),
+    "/sales.js": ("sales.js", "text/javascript"),
 }
 EDIT_FIELDS = ("title", "description", "price", "quantity", "settings")
 EDIT_URL = "https://www.eldorado.gg/dashboard/offers/CustomItem/edit/"
@@ -113,7 +116,8 @@ def content_payload(offer, changes, settings=None):
 
 
 class Dashboard:
-    def __init__(self):
+    def __init__(self, data_dir=ROOT):
+        self.data_dir = data_dir
         self.credentials = None
         self.access = None
         self.deadline = 0
@@ -254,7 +258,7 @@ class Dashboard:
                 self.job["events"].append(event)
 
         try:
-            publish(offers, ROOT / f"web-{account}.journal.jsonl", None,
+            publish(offers, self.data_dir / f"web-{account}.journal.jsonl", None,
                     credentials=credentials, report=report)
         except HTTPError as error:
             with self.lock:
@@ -268,9 +272,15 @@ class Dashboard:
 
 
 class Handler(BaseHTTPRequestHandler):
-    def respond(self, status, body, content_type):
+    def log_message(self, format, *args):
+        if sys.stderr is not None:
+            super().log_message(format, *args)
+
+    def respond(self, status, body, content_type, *, filename=None):
         self.send_response(status)
-        self.send_header("Content-Type", f"{content_type}; charset=utf-8")
+        self.send_header("Content-Type", content_type if filename else f"{content_type}; charset=utf-8")
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -292,7 +302,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") != self.server.host_header:
             self.json_response(403, {"error": "Địa chỉ không hợp lệ."})
             return
-        path = urlsplit(self.path).path
+        request_url = urlsplit(self.path)
+        path = request_url.path
+        params = {key: values[-1] for key, values in parse_qs(request_url.query).items()}
         try:
             if self.command == "POST":
                 if self.headers.get("Origin") != f"http://{self.server.host_header}":
@@ -320,6 +332,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.json_response(200, self.server.dashboard.inventory())
             elif path == "/api/offer-catalog":
                 self.json_response(200, self.server.dashboard.catalog())
+            elif path == "/api/sales":
+                token = self.server.dashboard.token()
+                self.json_response(200, order_page(token, params.get("group", "Regular"),
+                                                    params.get("state", ""), params.get("query", ""),
+                                                    params.get("cursor", ""), params.get("ascending") == "1"))
+            elif path == "/api/sales/overview":
+                self.json_response(200, summarize_orders(self.server.dashboard.token()))
+            elif path == "/api/sales/order":
+                order = order_detail(self.server.dashboard.token(), params["id"])
+                self.json_response(200, {"order": order, "reasons": REASONS})
+            elif path == "/api/sales/invoice":
+                invoice = invoice_file(self.server.dashboard.token(), params["from"], params["to"])
+                self.respond(200, invoice, "application/pdf", filename="eldorado-invoice.pdf")
             elif path == "/api/status":
                 dashboard = self.server.dashboard
                 with dashboard.lock:
@@ -328,7 +353,9 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.json_response(404, {"error": "Không tìm thấy trang."})
         except HTTPError as error:
-            self.json_response(502, {"error": f"Eldorado trả về HTTP {error.code}."})
+            detail = seller_error_message(error)
+            self.json_response(502, {"error": f"Eldorado trả về HTTP {error.code}."
+                                             + (f" {detail}" if detail else "")})
         except (ValueError, TypeError, csv.Error) as error:
             self.json_response(400, {"error": str(error)})
         except KeyError:
@@ -352,6 +379,9 @@ class Handler(BaseHTTPRequestHandler):
             return dashboard.edit_offer(body["id"], body["changes"], body["before"])
         if path == "/api/offer-state":
             return dashboard.set_offer_state(body["id"], body["state"])
+        if path in {"/api/sales/deliver", "/api/sales/cancel"}:
+            with dashboard.edit_lock:
+                return update_order(dashboard.token(), body["id"], path.rsplit("/", 1)[1], body)
         if path in {"/api/preview", "/api/publish"}:
             offers = parse_batch(io.StringIO(body["csv"].lstrip("\ufeff"), newline=""))
             if path == "/api/publish":

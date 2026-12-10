@@ -67,6 +67,21 @@ tr:has(.offer-checkbox:checked) { background: #23222a; }
 .empty-row { color: var(--muted); text-align: center; padding: 29px 18px; }
 .upload { padding: 20px; margin-bottom: 20px; }
 .preview-photo-note { margin: 0; padding: 11px 18px; border-top: 1px solid var(--line); color: var(--gold); }
+.sales-metrics { grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); }
+.activity { padding: 18px 20px; }
+.activity-row { display: grid; grid-template-columns: 112px minmax(0,1fr) 32px; align-items: center; gap: 12px; margin-top: 12px; font-size: 14px; }
+.activity-row progress { width: 100%; height: 11px; accent-color: var(--gold); }
+.order-fields { display: grid; grid-template-columns: minmax(120px,.8fr) 1.2fr; margin: 16px 0; }
+.order-fields dt, .order-fields dd { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.order-fields dt { color: var(--muted); }
+#order-detail { width: min(710px, calc(100% - 32px)); max-height: calc(100dvh - 32px); }
+#order-description p { white-space: pre-wrap; }
+#order-history li { margin: 6px 0; }
+a { color: var(--gold); }
+.desktop-mode { --gold: #a9c4ff; --surface: #171e2a; --line: #28364b; background: #111722; }
+.desktop-mode .rail { background: #141d2d; }
+.desktop-mode nav button[aria-current] { background: #273752; }
+.desktop-mode .primary, .desktop-mode .mark { color: #101d36; }
 .publish-detail { overflow-wrap: anywhere; max-width: 350px; }
 .offer-photo { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 120px; }
 .offer-photo small { max-width: 240px; overflow-wrap: anywhere; }

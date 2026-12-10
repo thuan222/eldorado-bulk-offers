@@ -6,19 +6,34 @@
   <title>Eldorado · Quản lý kho</title>
   <link rel="stylesheet" href="./dashboard.css">
   <script defer src="./dashboard.js"></script>
+  <script defer src="./sales.js"></script>
 </head>
 <body>
   <aside class="rail">
     <div class="brand"><span class="mark" aria-hidden="true">E</span><div><strong>Eldorado</strong><small>Quản lý kho</small></div></div>
     <nav aria-label="Quản lý kho">
+      <button data-view="overview">Tổng quan</button>
       <button data-view="inventory" aria-current="page">Tồn kho</button>
       <button data-view="batch">Đăng hàng loạt</button>
+      <button data-view="sales">Đơn bán</button>
+      <button data-view="finance">Hóa đơn</button>
     </nav>
     <div class="rail-foot"><span class="light"></span><span id="connection">Chưa kết nối</span></div>
   </aside>
   <main>
     <header class="top"><span>Steal a Brainrot <span class="divider">/</span> Items</span><button id="connect">Kết nối Seller API</button></header>
     <p id="hosting-note" class="hosting-note" hidden>Bản xem thử trên GitHub Pages. Dữ liệu là mẫu và các thao tác chỉ chạy trong trình duyệt.</p>
+    <section id="overview" hidden>
+      <div class="heading"><div><h1>Tổng quan bán hàng</h1><p id="overview-caption">30 ngày gần nhất theo ngày tạo đơn · giờ Việt Nam</p></div><button id="refresh-overview" type="button">Làm mới</button></div>
+      <p id="overview-status" role="status" hidden></p>
+      <div class="metrics sales-metrics">
+        <article><span>Tiền hàng từ đơn hoàn tất</span><strong id="gross-sales">—</strong></article>
+        <article><span>Đơn đã hoàn tất</span><strong id="completed-sales">—</strong></article>
+        <article><span>Tỷ lệ có tranh chấp</span><strong id="dispute-rate">—</strong></article>
+        <article><span>Tỷ lệ đã hủy</span><strong id="cancel-rate">—</strong></article>
+      </div>
+      <section class="surface activity"><h2>Đơn hoàn tất theo ngày tạo</h2><div id="sales-activity"></div></section>
+    </section>
     <section id="inventory">
       <div class="heading">
         <div><h1>Tồn kho vật phẩm</h1><p>Theo dõi số lượng và bổ sung hàng cho từng offer.</p></div>
@@ -73,8 +88,65 @@
         <div class="scroll"><table><thead><tr><th scope="col">SKU</th><th scope="col">Offer</th><th scope="col">Giá / món</th><th scope="col">Số lượng</th><th scope="col">Ảnh chính</th><th scope="col">Kết quả</th></tr></thead><tbody id="preview-rows"></tbody></table></div>
       </section>
     </section>
+    <section id="sales" hidden>
+      <div class="heading">
+        <div><h1>Đơn bán</h1><p id="sales-caption">Theo dõi đơn gần đây và lịch sử bán hàng.</p></div>
+        <button id="refresh-sales" type="button">Làm mới</button>
+      </div>
+      <section class="surface">
+        <form id="sales-filter" class="section-head">
+          <div class="filters">
+            <input type="search" name="query" aria-label="Tìm đơn" placeholder="Tìm tên hàng, người mua, mã đơn…">
+            <select name="group" aria-label="Thời gian đơn"><option value="Regular">Đơn gần đây</option><option value="Historical">Từ 3 tháng trở lên</option></select>
+            <select name="state" aria-label="Trạng thái đơn"><option value="">Mọi trạng thái</option>
+              <option value="Paid">Chờ giao</option><option value="Delivered">Đã giao</option><option value="Received">Đã nhận</option>
+              <option value="Completed">Hoàn tất</option><option value="Canceled">Đã hủy</option><option value="Disputed">Tranh chấp</option>
+              <option value="PendingReview">Chờ đánh giá</option></select>
+            <select name="ascending" aria-label="Thứ tự đơn"><option value="0">Mới nhất</option><option value="1">Cũ nhất</option></select>
+            <button type="submit">Lọc</button>
+          </div>
+        </form>
+        <div class="scroll"><table><thead><tr><th scope="col">Mặt hàng</th><th scope="col">Người mua</th><th scope="col">Ngày đặt</th><th scope="col">Trạng thái</th><th scope="col">SL</th><th scope="col">Tổng giá</th><th scope="col">Chi tiết</th></tr></thead><tbody id="sales-rows"></tbody></table></div>
+        <div class="section-head"><span id="sales-status" class="muted" role="status"></span><button id="more-sales" type="button" hidden>Tải thêm</button></div>
+      </section>
+    </section>
+    <section id="finance" hidden>
+      <div class="heading"><div><h1>Hóa đơn bán hàng</h1><p>Chọn khoảng ngày để yêu cầu hóa đơn từ Eldorado.</p></div></div>
+      <section class="surface upload">
+        <form id="invoice-form">
+          <label>Từ ngày<input name="from" type="date" required></label>
+          <label>Đến ngày<input name="to" type="date" required></label>
+          <button class="primary" type="submit">Tải hóa đơn PDF</button>
+        </form>
+        <p id="invoice-status" role="status"></p>
+      </section>
+      <section class="surface upload">
+        <h2>Ví Eldorado</h2><p>Xem số dư, giao dịch ví và rút tiền trên Eldorado.</p>
+        <p><a href="https://www.eldorado.gg/dashboard/wallet" target="_blank" rel="noopener noreferrer">Mở ví Eldorado</a></p>
+      </section>
+    </section>
     <p id="notice" role="status" class="notice" hidden></p>
   </main>
+  <dialog id="order-detail" aria-labelledby="order-heading">
+    <h2 id="order-heading">Chi tiết đơn</h2>
+    <p id="order-id"></p>
+    <p id="order-state" class="pill"></p>
+    <dl id="order-fields" class="order-fields"></dl>
+    <details id="order-description" class="edit-section" hidden><summary>Mô tả mặt hàng</summary><p></p></details>
+    <details id="order-history" class="edit-section" hidden><summary>Lịch sử trạng thái</summary><ul></ul></details>
+    <form id="cancel-order" class="edit-section" hidden>
+      <label>Lý do hủy<select name="reason" required></select></label>
+      <label>Ghi chú<textarea name="message" rows="2" maxlength="500"></textarea></label>
+      <button type="submit">Xác nhận hủy đơn</button>
+    </form>
+    <p id="order-detail-status" role="status"></p>
+    <div class="actions">
+      <a id="open-eldorado-order" target="_blank" rel="noopener noreferrer" hidden>Mở đơn trên Eldorado</a>
+      <button id="show-cancel" type="button" hidden>Hủy đơn</button>
+      <button id="mark-delivered" type="button" class="primary" hidden>Xác nhận đã giao</button>
+      <button data-close="order-detail" type="button">Đóng</button>
+    </div>
+  </dialog>
   <dialog id="credentials">
     <form id="connect-form">
       <h2>Kết nối Eldorado</h2>
